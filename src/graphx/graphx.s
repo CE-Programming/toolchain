@@ -1635,6 +1635,7 @@ _FillCircle_NoClip.spans:
 	sub	a, e
 	ld	e, a
 	jp	_HorizLine_NoClip_NotDegen_NoWait
+
 gfx_FillCircle_NoClip:
 ; Draws an unclipped circle
 ; Arguments:
@@ -3317,6 +3318,7 @@ _PrintNormalFont.fgcolor:
 	inc	hl
 	djnz	_PrintNormalFont.nextpixel
 	jr	_PrintNormalFont.nextrow
+
 _PrintNormalFont.bgcolor:
 	ld	(hl), d
 	inc	hl
@@ -3843,6 +3845,7 @@ _FillTriangle.notflat:
 _FillTriangle.sublast:
 	ld	(ix + tri_last), bc
 	jr	_FillTriangle.loop
+
 _FillTriangle.step:
 	ld	hl, (ix + tri_y)
 	inc	hl
@@ -3899,6 +3902,7 @@ _FillTriangle.cmp44:
 .equ _FillTriangle.line1, .-3
 	ld	sp, ix
 	jr	_FillTriangle.step
+
 _FillTriangle.nextpart:
 	ld	hl, (ix + tri_y2)
 	ld	de, (ix + tri_last)
@@ -3913,6 +3917,7 @@ _FillTriangle.nextpart:
 	lea	iy, ix + tri_ea
 	call	_FillTriangle.edge
 	jr	_FillTriangle.loop
+
 _FillTriangle.finish:
 	lea	hl, ix + tri_frame_offset
 	ld	sp, hl
