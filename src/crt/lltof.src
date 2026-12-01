@@ -30,6 +30,7 @@ __lltof_common:
 	dec	hl
 	djnz	.L.scan
 	jr	.L.fits
+
 .L.found:
 	ld	c, a
 	ld	a, b
@@ -41,6 +42,7 @@ __lltof_common:
 	jr	c, .L.top
 	dec	a
 	jr	.L.bits
+
 .L.top:
 	sub	a, d
 	jr	c, .L.fits
@@ -87,6 +89,7 @@ __lltof_common:
 	add	hl, bc
 	adc	a, e
 	jr	.L.done
+
 .L.fits:
 	ld	bc, (iy + 0)
 	ld	a, (iy + 3)
