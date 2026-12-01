@@ -1,0 +1,88 @@
+	.assume	adl=1
+
+	.section	.text
+	.global	_softfloat_shiftRightJam64
+	.type	_softfloat_shiftRightJam64, @function
+
+_softfloat_shiftRightJam64:
+	ld	iy, 0
+	add	iy, sp
+	ld	a, (iy + 15)
+	or	a, a
+	jr	nz, .L.all
+	ld	hl, (iy + 12)
+	ld	de, 63
+	sbc	hl, de
+	jr	nc, .L.all
+	add	hl, de
+	ld	b, l
+	ld	c, a
+	inc	l
+	dec	l
+	jr	z, .L.zero
+.L.byte:
+	ld	a, b
+	sub	a, 8
+	jr	c, .L.bits
+	ld	b, a
+	ld	a, c
+	or	a, (iy + 3)
+	ld	c, a
+	ld	hl, (iy + 4)
+	ld	(iy + 3), hl
+	ld	hl, (iy + 7)
+	ld	(iy + 6), hl
+	ld	a, (iy + 10)
+	ld	(iy + 9), a
+	ld	(iy + 10), 0
+	jr	.L.byte
+
+.L.bits:
+	inc	b
+	jr	.L.next
+
+.L.bit:
+	srl	(iy + 10)
+	rr	(iy + 9)
+	rr	(iy + 8)
+	rr	(iy + 7)
+	rr	(iy + 6)
+	rr	(iy + 5)
+	rr	(iy + 4)
+	rr	(iy + 3)
+	jr	nc, .L.next
+	set	0, c
+.L.next:
+	djnz	.L.bit
+	ld	a, c
+.L.jam:
+	or	a, a
+	jr	z, .L.load
+	set	0, (iy + 3)
+.L.load:
+	ld	hl, (iy + 3)
+	ld	de, (iy + 6)
+	ld	bc, (iy + 9)
+	ret
+.L.zero:
+	call	.L.or
+	jr	.L.jam
+
+.L.all:
+	call	.L.or
+	cp	a, 1
+	sbc	hl, hl
+	inc	hl
+	ld	de, 0
+	ld	b, d
+	ld	c, e
+	ret
+.L.or:
+	lea	hl, iy + 3
+	ld	b, 8
+	xor	a, a
+.L.orloop:
+	or	a, (hl)
+	inc	hl
+	djnz	.L.orloop
+	ret
