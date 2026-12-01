@@ -195,9 +195,9 @@ gfx_SetClipRegion.apply:
 	setSmcBytesInline _YMaxMinus1, 3
 	inc	a
 	sub	a, c
-	setSmcBytesInline _YSpan, 8
+	setSmcBytesInline _YSpan, 6
 	ld	a, c
-	setSmcBytesInline _YMin, 13
+	setSmcBytesInline _YMin, 11
 	ret
 
 ;-------------------------------------------------------------------------------
@@ -1317,70 +1317,12 @@ _ellipse_draw_line:
 ;-------------------------------------------------------------------------------
 _Circle:
 _Circle.sectors:
-	ld	bc, (iy + 3)
-	ld	hl, (iy - 6)
-	add	hl, bc
-	push	hl
-	push	hl
-	pop	bc
-	ld	de, (iy + 6)
-	ld	hl, (iy - 3)
-	add	hl, de
-	ex	de, hl
-	push	de
-	call	_SetPixel_NoWait
-	ld	bc, (iy + 6)
-	ld	hl, (iy - 6)
-	add	hl, bc
-	ex	de, hl
-	push	de
-	ld	bc, (iy + 3)
-	ld	hl, (iy - 3)
-	add	hl, bc
-	push	hl
-	push	hl
-	pop	bc
-	call	_SetPixel_NoWait
-	ld	bc, (iy - 6)
-	ld	hl, (iy + 6)
-	or	a, a
-	sbc	hl, bc
-	ex	de, hl
-	pop	bc
-	push	de
-	call	_SetPixel_NoWait
-	pop	de
 	ld	bc, (iy - 3)
-	ld	hl, (iy + 3)
-	or	a, a
-	sbc	hl, bc
-	push	hl
-	push	hl
-	pop	bc
-	call	_SetPixel_NoWait
-	pop	bc
-	pop	de
-	call	_SetPixel_NoWait
-	pop	de
+	ld	de, (iy - 6)
+	call	_Circle.points
 	ld	bc, (iy - 6)
-	ld	hl, (iy + 3)
-	or	a, a
-	sbc	hl, bc
-	push	hl
-	push	hl
-	pop	bc
-	call	_SetPixel_NoWait
-	ld	bc, (iy - 3)
-	ld	hl, (iy + 6)
-	or	a, a
-	sbc	hl, bc
-	ex	de, hl
-	pop	bc
-	push	de
-	call	_SetPixel_NoWait
-	pop	de
-	pop	bc
-	call	_SetPixel_NoWait
+	ld	de, (iy - 3)
+	call	_Circle.points
 	ld	bc, (iy - 3)
 	inc	bc
 	ld	(iy - 3), bc
@@ -1433,85 +1375,88 @@ gfx_Circle:
 ;  None
 	ld	iy, 0
 	add	iy, sp
-	lea	hl, iy - 9
+	lea	hl, iy - 18
 	ld	sp, hl
 	ld	bc, (iy + 9)
 	sbc	hl, hl
 	adc	hl, bc	; carry won't be set since HL is zero here
 	jr	z, _Circle.exit
 	ld	(iy - 6), bc
+	call	gfx_Wait
+	ld	hl, (CurrentBuffer)
+	ld	de, -16 * ti.lcdWidth
+	add	hl, de
+	ld	(iy - 18), hl
+	ld	a, (_Color)
+	or	a, a
 	sbc	hl, hl
 	ld	(iy - 3), hl
 	inc	hl
 	sbc	hl, bc	; HL = 1 - BC
-	call	gfx_Wait
 	jr	_Circle.loop
+
+_Circle.points:
+	ld	hl, (iy + 3)
+	add	hl, bc
+	ld	(iy - 12), hl
+	ld	hl, (iy + 3)
+	or	a, a
+	sbc	hl, bc
+	ld	(iy - 15), hl
+	ld	hl, (iy + 6)
+	add	hl, de
+	push	de
+	call	_Circle.row
+	pop	de
+	ld	hl, (iy + 6)
+	or	a, a
+	sbc	hl, de
+_Circle.row:
+	ld	de, -ti.lcdHeight
+	add	hl, de
+	ret	c
+	ld	h, ti.lcdWidth / 2
+	mlt	hl
+	add	hl, hl
+	ld	de, (iy - 18)
+	add	hl, de
+	ld	bc, (iy - 12)
+	call	_Circle.plot
+	ld	bc, (iy - 15)
+_Circle.plot:
+	ex	de, hl
+	ld	hl, -ti.lcdWidth
+	add	hl, bc
+	ex	de, hl
+	ret	c
+	add	hl, bc
+	ld	(hl), a
+	sbc	hl, bc
+	ret
 
 ;-------------------------------------------------------------------------------
 _FillCircle:
 _FillCircle.fillsectors:
-	ld	hl, (ix - 3)
+	ld	hl, (ix - 9)
+	dec	hl
 	add	hl, hl
-	inc	hl
-	ld	(_FillCircle.circle0), hl
-	push	hl
-	ld	bc, (ix - 6)
-	ld	hl, (ix + 9)
-	add	hl, bc
-	push	hl
-	ld	bc, (ix - 3)
-	ld	hl, (ix + 6)
-	or	a, a
-	sbc	hl, bc
-	ld	(_FillCircle.circle1), hl
-	push	hl
-	call	gfx_HorizLine
-	ld	hl, 0
-.equ _FillCircle.circle0, .-3
-	push	hl
-	ld	bc, (ix - 6)
-	ld	hl, (ix + 9)
-	or	a, a
-	sbc	hl, bc
-	push	hl
-	ld	hl, 0
-.equ _FillCircle.circle1, .-3
-	push	hl
-	call	gfx_HorizLine
+	jr	nc, _FillCircle.drawxy
 	ld	hl, (ix - 6)
-	add	hl, hl
-	inc	hl
-	ld	(_FillCircle.circle2), hl
-	push	hl
 	ld	bc, (ix - 3)
-	ld	hl, (ix + 9)
-	add	hl, bc
-	push	hl
+	sbc	hl, bc
+	jr	nc, _FillCircle.skipxy
+_FillCircle.drawxy:
+	ld	bc, (ix - 3)
+	ld	de, (ix - 6)
+	call	_FillCircle.spans
+_FillCircle.skipxy:
 	ld	bc, (ix - 6)
-	ld	hl, (ix + 6)
-	or	a, a
-	sbc	hl, bc
-	ld	(_FillCircle.circle3), hl
-	push	hl
-	call	gfx_HorizLine
-	ld	hl, 0
-.equ _FillCircle.circle2, .-3
-	push	hl
-	ld	bc, (ix - 3)
-	ld	hl, (ix + 9)
-	or	a, a
-	sbc	hl, bc
-	push	hl
-	ld	hl, 0
-.equ _FillCircle.circle3, .-3
-	push	hl
-	call	gfx_HorizLine
-	lea	hl, ix - 9
-	ld	sp, hl
+	ld	de, (ix - 3)
+	call	_FillCircle.spans
 	ld	bc, (ix - 3)
 	inc	bc
 	ld	(ix - 3), bc
-	ld	bc, (hl)	; ld bc, (ix - 9)
+	ld	bc, (ix - 9)
 
 	sbc	hl, hl
 	adc	hl, bc		; set Z/NZ
@@ -1551,6 +1496,38 @@ _FillCircle.ResetStack:
 	ld	sp, ix
 	pop	ix
 	ret
+
+_FillCircle.spans:
+	push	de
+	push	bc
+	pop	hl
+	add	hl, hl
+	inc	hl
+	push	hl
+	ld	hl, (ix + 9)
+	add	hl, de
+	push	hl
+	ld	hl, (ix + 6)
+	or	a, a
+	sbc	hl, bc
+	push	hl
+	call	gfx_HorizLine
+	pop	bc
+	pop	hl
+	pop	de
+	ex	(sp), hl
+	add	hl, hl
+	ex	de, hl
+	ex	(sp), hl
+	or	a, a
+	sbc	hl, de
+	push	hl
+	push	bc
+	call	gfx_HorizLine
+	pop	bc
+	pop	bc
+	pop	bc
+	ret
 gfx_FillCircle:
 ; Draws an clipped circle
 ; Arguments:
@@ -1578,58 +1555,22 @@ gfx_FillCircle:
 ;-------------------------------------------------------------------------------
 _FillCircle_NoClip:
 _FillCircle_NoClip.fillsectors:
-	ld	hl, (ix - 3)
+	ld	hl, (ix - 9)
+	dec	hl
 	add	hl, hl
-	inc	hl
-	ld	(_FillCircle_NoClip.circle0), hl
-	push	hl
-	ld	bc, (ix - 6)
-	ld	hl, (ix + 9)
-	add	hl, bc
-	ld	e, l
-	ld	bc, (ix - 3)
-	ld	hl, (ix + 6)
-	or	a, a
-	sbc	hl, bc
-	ld	(_FillCircle_NoClip.circle1), hl
-	pop	bc
-	call	_HorizLine_NoClip_NotDegen_NoWait
-	ld	bc, 0
-.equ _FillCircle_NoClip.circle0, .-3
-	ld	de, (ix - 6)
-	ld	hl, (ix + 9)
-	or	a, a
-	sbc	hl, de
-	ld	e, l
-	ld	hl, 0
-.equ _FillCircle_NoClip.circle1, .-3
-	call	_HorizLine_NoClip_NotDegen_NoWait
+	jr	nc, _FillCircle_NoClip.drawxy
 	ld	hl, (ix - 6)
-	add	hl, hl
-	inc	hl
-	ld	(_FillCircle_NoClip.circle2), hl
-	push	hl
 	ld	bc, (ix - 3)
-	ld	hl, (ix + 9)
-	add	hl, bc
-	ld	e, l
-	ld	bc, (ix - 6)
-	ld	hl, (ix + 6)
-	or	a, a
 	sbc	hl, bc
-	ld	(_FillCircle_NoClip.circle3), hl
-	pop	bc
-	call	_HorizLine_NoClip_NotDegen_NoWait
-	ld	bc, 0
-.equ _FillCircle_NoClip.circle2, .-3
+	jr	nc, _FillCircle_NoClip.skipxy
+_FillCircle_NoClip.drawxy:
+	ld	bc, (ix - 3)
+	ld	de, (ix - 6)
+	call	_FillCircle_NoClip.spans
+_FillCircle_NoClip.skipxy:
+	ld	bc, (ix - 6)
 	ld	de, (ix - 3)
-	ld	hl, (ix + 9)
-	or	a, a
-	sbc	hl, de
-	ld	e, l
-	ld	hl, 0
-.equ _FillCircle_NoClip.circle3, .-3
-	call	_HorizLine_NoClip_NotDegen_NoWait
+	call	_FillCircle_NoClip.spans
 	ld	bc, (ix - 3)
 	inc	bc
 	ld	(ix - 3), bc
@@ -1662,11 +1603,38 @@ _FillCircle_NoClip.loop:
 	ld	hl, (ix - 6)
 	or	a, a
 	sbc	hl, bc
-	jp	nc, _FillCircle_NoClip.fillsectors
+	jr	nc, _FillCircle_NoClip.fillsectors
 _FillCircle_NoClip.ResetStack:
 	ld	sp, ix
 	pop	ix
 	ret
+
+_FillCircle_NoClip.spans:
+	push	de
+	ld	hl, (ix + 6)
+	or	a, a
+	sbc	hl, bc
+	push	hl
+	push	bc
+	pop	hl
+	add	hl, hl
+	inc	hl
+	push	hl
+	ld	a, (ix + 9)
+	add	a, e
+	ld	e, a
+	pop	bc
+	pop	hl
+	push	hl
+	push	bc
+	call	_HorizLine_NoClip_NotDegen_NoWait
+	pop	bc
+	pop	hl
+	pop	de
+	ld	a, (ix + 9)
+	sub	a, e
+	ld	e, a
+	jp	_HorizLine_NoClip_NotDegen_NoWait
 gfx_FillCircle_NoClip:
 ; Draws an unclipped circle
 ; Arguments:
@@ -3794,71 +3762,30 @@ gfx_FillTriangle:
 ; Returns:
 ;  None
 	ld	hl, gfx_HorizLine
-.equ tri_frame_offset,  30
+.equ tri_frame_offset,  36
 .equ tri_x0,            tri_frame_offset + 6
 .equ tri_y0,            tri_frame_offset + 9
 .equ tri_x1,            tri_frame_offset + 12
 .equ tri_y1,            tri_frame_offset + 15
 .equ tri_x2,            tri_frame_offset + 18
 .equ tri_y2,            tri_frame_offset + 21
-.equ tri_y_counter,     tri_frame_offset - 3
-.equ tri_sa,            tri_frame_offset - 6
-.equ tri_sb,            tri_frame_offset - 9
-.equ tri_dx02,          tri_frame_offset - 12
-.equ tri_last,          tri_frame_offset - 15
-.equ tri_dy02,          tri_frame_offset - 18
-.equ tri_dx12,          tri_frame_offset - 21
-.equ tri_dy01,          tri_frame_offset - 24
-.equ tri_dx01,          tri_frame_offset - 27
-.equ tri_dy12,          tri_frame_offset - 30
+.equ tri_last,          tri_frame_offset - 3
+.equ tri_y,             tri_frame_offset - 6
+.equ tri_eb,            tri_frame_offset - 21
+.equ tri_ea,            tri_frame_offset - 36
 _FillTriangle:
 	ld	(_FillTriangle.line0), hl
 	ld	(_FillTriangle.line1), hl
-	ld	(_FillTriangle.line2), hl
 	push	ix
 	ld	ix, -tri_frame_offset
 	add	ix, sp
 	ld	sp, ix
-	or	a, a
-	sbc	hl, hl
-	ld	(ix + tri_sa), hl
-	ld	(ix + tri_sb), hl		; int sa = 0, sb = 0;
-	ld	hl, (ix + tri_y0)		; sort coordinates by y order (y2 >= y1 >= y0)
-	ld	de, (ix + tri_y1)		; if (y0 > y1)
-	call	_SignedCompare
-	jr	c, _FillTriangle.cmp0
-	ld	hl, (ix + tri_y0)
-	ld	(ix + tri_y0), de
-	ld	(ix + tri_y1), hl
-	ld	hl, (ix + tri_x0)
-	ld	de, (ix + tri_x1)
-	ld	(ix + tri_x0), de
-	ld	(ix + tri_x1), hl
-_FillTriangle.cmp0:
-	ld	hl, (ix + tri_y1)
-	ld	de, (ix + tri_y2)
-	call	_SignedCompare
-	jr	c, _FillTriangle.cmp1
-	ld	hl, (ix + tri_y1)
-	ld	(ix + tri_y1), de
-	ld	(ix + tri_y2), hl
-	ld	hl, (ix + tri_x1)
-	ld	de, (ix + tri_x2)
-	ld	(ix + tri_x1), de
-	ld	(ix + tri_x2), hl
-_FillTriangle.cmp1:
-	ld	hl, (ix + tri_y0)
-	ld	de, (ix + tri_y1)
-	call	_SignedCompare
-	jr	c, _FillTriangle.cmp2
-	ld	hl, (ix + tri_y0)
-	ld	(ix + tri_y0), de
-	ld	(ix + tri_y1), hl
-	ld	hl, (ix + tri_x0)
-	ld	de, (ix + tri_x1)
-	ld	(ix + tri_x0), de
-	ld	(ix + tri_x1), hl
-_FillTriangle.cmp2:
+	lea	iy, ix + tri_x0		; sort coordinates by y order (y2 >= y1 >= y0)
+	call	_FillTriangle.sort
+	lea	iy, ix + tri_x1
+	call	_FillTriangle.sort
+	lea	iy, ix + tri_x0
+	call	_FillTriangle.sort
 	ld	hl, (ix + tri_y2)		; if (y0 == y2) - handle awkward all-on-same-line case as its own thing
 	ld	bc, (ix + tri_y0)
 	or	a, a
@@ -3896,70 +3823,63 @@ _FillTriangle.cmp2:
 	ret
 ;-------------------------------------------------------------------------------
 _FillTriangle.notflat:
-	or	a, a
-	sbc	hl, de
-	ld	(ix + tri_dx01), hl		; dx01 = x1 - x0;
+	ld	(ix + tri_y), bc
+	ld	bc, (ix + tri_y1)
+	lea	iy, ix + tri_ea
+	call	_FillTriangle.edge
+	ld	de, (ix + tri_x0)
 	ld	hl, (ix + tri_x2)
-	or	a, a
-	sbc	hl, de
-	ld	(ix + tri_dx02), hl		; dx02 = x2 - x0;
-
-	ld	de, (ix + tri_y0)		; y0
-	ld	hl, (ix + tri_y1)
-	or	a, a
-	sbc	hl, de
-	ld	(ix + tri_dy01), hl		; dy01 = y1 - y0;
-	ld	hl, (ix + tri_y2)
-	or	a, a
-	sbc	hl, de
-	ld	(ix + tri_dy02), hl		; dy02 = y2 - y0;
-
-	ld	de, (ix + tri_x1)
-	ld	hl, (ix + tri_x2)
-	or	a, a
-	sbc	hl, de
-	ld	(ix + tri_dx12), hl		; dx12 = x2 - x1;
-
+	ld	bc, (ix + tri_y2)
+	lea	iy, ix + tri_eb
+	call	_FillTriangle.edge
 	ld	bc, (ix + tri_y1)
 	ld	hl, (ix + tri_y2)
 	or	a, a
 	sbc	hl, bc
-	ld	(ix + tri_dy12), hl		; dy12 = y2 - y1;
 	; if (y1 == y2) { last = y1; }
 	jr	z, _FillTriangle.sublast
 	; else { last = y1-1; }
 	dec	bc
 _FillTriangle.sublast:
 	ld	(ix + tri_last), bc
-	ld	bc, (ix + tri_y0)
-	ld	(ix + tri_y_counter), bc		; for (y = y0; y <= last; y++)
-	jr	_FillTriangle.firstloopstart
-;-------------------------------------------------------------------------------
-_FillTriangle.cmp50:
-	jp	pe, _FillTriangle.firstloopfinish
-_FillTriangle.firstloop:
-	ld	hl, (ix + tri_sa)
-	ld	bc, (ix + tri_dy01)
-	call	_DivideHLBC
-	ld	bc, (ix + tri_x0)
+	jr	_FillTriangle.loop
+_FillTriangle.step:
+	ld	hl, (ix + tri_y)
+	inc	hl
+	ld	(ix + tri_y), hl
+	ld	hl, (ix + tri_ea + 3)
+	ld	bc, (ix + tri_ea + 6)
 	add	hl, bc
-	push	hl	; a = x0 + sa / dy01;
-	ld	hl, (ix + tri_sb)
-	ld	bc, (ix + tri_dy02)
-	call	_DivideHLBC
-	ld	bc, (ix + tri_x0)
+	ld	bc, (ix + tri_ea + 9)
+	jr	nc, _FillTriangle.nocarrya
+	inc	bc
+	ld	de, (ix + tri_ea + 12)
+	add	hl, de
+_FillTriangle.nocarrya:
+	ld	(ix + tri_ea + 3), hl
+	ld	hl, (ix + tri_ea)
 	add	hl, bc
-	push	hl	; b = x0 + sb / dy02;
-	ld	hl, (ix + tri_sa)
-	ld	bc, (ix + tri_dx01)
+	ld	(ix + tri_ea), hl
+	ld	hl, (ix + tri_eb + 3)
+	ld	bc, (ix + tri_eb + 6)
 	add	hl, bc
-	ld	(ix + tri_sa), hl		; sa += dx01;
-	ld	hl, (ix + tri_sb)
-	ld	bc, (ix + tri_dx02)
+	ld	bc, (ix + tri_eb + 9)
+	jr	nc, _FillTriangle.nocarryb
+	inc	bc
+	ld	de, (ix + tri_eb + 12)
+	add	hl, de
+_FillTriangle.nocarryb:
+	ld	(ix + tri_eb + 3), hl
+	ld	hl, (ix + tri_eb)
 	add	hl, bc
-	ld	(ix + tri_sb), hl		; sb += dx02;
-	pop	hl	; HL = b
-	pop	de	; DE = a
+	ld	(ix + tri_eb), hl
+_FillTriangle.loop:
+	ld	hl, (ix + tri_last)
+	ld	bc, (ix + tri_y)
+	mIsHLLessThanBC
+	jr	c, _FillTriangle.nextpart
+	ld	hl, (ix + tri_eb)	; HL = b
+	ld	de, (ix + tri_ea)	; DE = a
 	or	a, a
 	sbc	hl, de			; if (b < a) { swap(a, b); }
 	add	hl, de
@@ -3973,96 +3893,77 @@ _FillTriangle.cmp44:
 	sbc	hl, de
 	inc	hl
 	push	hl
-	ld	bc, (ix + tri_y_counter)
 	push	bc
 	push	de
 	call	0			; horizline(a, y, b-a+1);
 .equ _FillTriangle.line1, .-3
 	ld	sp, ix
-	ld	bc, (ix + tri_y_counter)
-	inc	bc
-	ld	(ix + tri_y_counter), bc
-_FillTriangle.firstloopstart:
-	ld	hl, (ix + tri_last)
-	or	a, a
-	sbc	hl, bc
-	jp	p, _FillTriangle.cmp50
-	jp	pe, _FillTriangle.firstloop
-_FillTriangle.firstloopfinish:
-	ld	bc, (ix + tri_y1)
-	ld	hl, (ix + tri_y_counter)
-	or	a, a
-	sbc	hl, bc
-	ld	de, (ix + tri_dx12)
-	call	_MultiplyHLDE		; sa = dx12 * (y - y1);
-	ld	(ix + tri_sa), hl
-	ld	bc, (ix + tri_y0)
-	ld	hl, (ix + tri_y_counter)
-	or	a, a
-	sbc	hl, bc
-	ld	de, (ix + tri_dx02)
-	call	_MultiplyHLDE		; sb = dx02 * (y - y0);
-	ld	(ix + tri_sb), hl
-	ld	bc, (ix + tri_y_counter)
-	jr	_FillTriangle.secondloopstart	; for (; y <= y2; y++)
-;-------------------------------------------------------------------------------
-_FillTriangle.cmp70:
-	jp	pe, _FillTriangle.secondloopfinish
-_FillTriangle.secondloop:
-	ld	hl, (ix + tri_sa)
-	ld	bc, (ix + tri_dy12)
-	call	_DivideHLBC
-	ld	bc, (ix + tri_x1)
-	add	hl, bc
-	push	hl	; a = x1 + sa / dy12;
-	ld	hl, (ix + tri_sb)
-	ld	bc, (ix + tri_dy02)
-	call	_DivideHLBC
-	ld	bc, (ix + tri_x0)
-	add	hl, bc
-	push	hl	; b = x0 + sb / dy02;
-	ld	hl, (ix + tri_sa)
-	ld	bc, (ix + tri_dx12)
-	add	hl, bc
-	ld	(ix + tri_sa), hl		; sa += dx12;
-	ld	hl, (ix + tri_sb)
-	ld	bc, (ix + tri_dx02)
-	add	hl, bc
-	ld	(ix + tri_sb), hl		; sb += dx02;
-	pop	hl	; HL = b
-	pop	de	; DE = a
-	or	a, a
-	sbc	hl, de			; if (b < a) { swap(a, b); }
-	add	hl, de
-	jp	p, _FillTriangle.cmp63
-	ex	de, hl
-_FillTriangle.cmp63:
-	jp	po, _FillTriangle.cmp64
-	ex	de, hl
-_FillTriangle.cmp64:
+	jr	_FillTriangle.step
+_FillTriangle.nextpart:
+	ld	hl, (ix + tri_y2)
+	ld	de, (ix + tri_last)
 	or	a, a
 	sbc	hl, de
-	inc	hl
-	push	hl
-	ld	bc, (ix + tri_y_counter)
-	push	bc
-	push	de
-	call	0			; horizline(a, y, b-a+1);
-.equ _FillTriangle.line2, .-3
-	ld	sp, ix
-	ld	bc, (ix + tri_y_counter)
-	inc	bc
-	ld	(ix + tri_y_counter), bc
-_FillTriangle.secondloopstart:
-	ld	hl, (ix + tri_y2)
-	or	a, a
-	sbc	hl, bc
-	jp	p, _FillTriangle.cmp70
-	jp	pe, _FillTriangle.secondloop
-_FillTriangle.secondloopfinish:
+	jr	z, _FillTriangle.finish
+	add	hl, de
+	ld	(ix + tri_last), hl
+	ld	de, (ix + tri_x1)
+	ld	hl, (ix + tri_x2)
+	ld	bc, (ix + tri_y2)
+	lea	iy, ix + tri_ea
+	call	_FillTriangle.edge
+	jr	_FillTriangle.loop
+_FillTriangle.finish:
 	lea	hl, ix + tri_frame_offset
 	ld	sp, hl
 	pop	ix
+	ret
+
+_FillTriangle.edge:
+	ld	(iy + 0), de
+	or	a, a
+	sbc	hl, de
+	push	hl
+	push	bc
+	pop	hl
+	ld	bc, (ix + tri_y)
+	or	a, a
+	sbc	hl, bc
+	push	hl
+	pop	bc
+	pop	hl
+	push	hl
+	push	bc
+	call	_DivideHLBC
+	ld	(iy + 9), hl
+	pop	de
+	push	de
+	call	_MultiplyHLDE
+	ex	de, hl
+	pop	bc
+	pop	hl
+	or	a, a
+	sbc	hl, de
+	ld	(iy + 6), hl
+	or	a, a
+	sbc	hl, hl
+	sbc	hl, bc
+	ld	(iy + 3), hl
+	ld	(iy + 12), hl
+	ret
+
+_FillTriangle.sort:
+	ld	hl, (iy + 3)
+	ld	de, (iy + 9)
+	call	_SignedCompare
+	ret	c
+	ld	hl, (iy + 3)
+	ld	(iy + 3), de
+	ld	(iy + 9), hl
+	ld	hl, (iy + 0)
+	ld	de, (iy + 6)
+	ld	(iy + 0), de
+	ld	(iy + 6), hl
 	ret
 
 ;-------------------------------------------------------------------------------
@@ -5396,7 +5297,7 @@ gfx_FloodFill:
 	ld	iy, _FloodFill_smc_base
 	ld	(iy + (gfx_FloodFill.oldcolor0 - _FloodFill_smc_base)), a
 	ld	(iy + (gfx_FloodFill.oldcolor1 - _FloodFill_smc_base)), a
-	ld	(gfx_FloodFill.oldcolor2), a
+	ld	(iy + (gfx_FloodFill.oldcolor2 - _FloodFill_smc_base)), a
 
 	ld	(iy + (gfx_FloodFill.newcolor0 - _FloodFill_smc_base)), b
 	ld	(iy + (gfx_FloodFill.newcolor1 - _FloodFill_smc_base)), b
@@ -5440,6 +5341,7 @@ gfx_FloodFill.dowhileloop:		; do {
 	mlt	de
 	add	hl, de
 	add	hl, de
+	ld	(ix + 12), hl
 	ld	de, 0
 smcWord _XMin
 	ex	de, hl
@@ -5468,157 +5370,102 @@ gfx_FloodFill.nonnegative:
 	ld	hl, (ix + 6)
 	jr	c, gfx_FloodFill.check
 	sbc	hl, bc
-	jp	nc, gfx_FloodFill.skip		; if (x>=xmin && (unsigned)x>=x1) goto skip;
+	jr	nc, gfx_FloodFill.skip		; if (x>=xmin && (unsigned)x>=x1) goto skip;
 	add	hl, bc
 gfx_FloodFill.check:
 	inc	hl
 	ld	(ix - 11), hl		; l = x+1;
 	xor	a, a
 	sbc	hl, bc
-	ld	e, (ix + 9)
 	jr	nc, gfx_FloodFill.badpush0		; if (l<x1) { push(y, l, x1-1, -dy); }
-	or	a, e
-	lea	de, ix - 24
-	lea	hl, iy+0
-	sbc	hl, de
-	ld	e, a
-	jr	nc, gfx_FloodFill.badpush0		; check stack limit
-	sub	a, (ix - 4)
-	sub	a, 0			; check if y coordinate is in bounds
-smcByte _YMin
-	cp	a, ti.lcdHeight
-smcByte _YSpan
-	jr	nc, gfx_FloodFill.badpush0
-	ld	(iy + 6), e
-	ld	hl, (ix - 11)
-	ld	(iy + 0), hl
+	add	hl, bc
 	dec	bc
-	ld	(iy + 3), bc
-	inc	bc
-	xor	a, a
 	sub	a, (ix - 4)
-	ld	(iy + 7), a
-	lea	iy, iy + 8
+	call	gfx_FloodFill.push
+	inc	bc
 gfx_FloodFill.badpush0:
 	inc	bc			; x = x1+1;
 
-	ld	hl, (CurrentBuffer)
+	ld	hl, (ix + 12)
 	add	hl, bc
-	ld	d, ti.lcdWidth / 2
-	mlt	de
-	add	hl, de
-	add	hl, de
 	ex	de, hl			; de -> draw location
 					; do {
 gfx_FloodFill.forloop1start:
 	ld	hl, ti.lcdWidth-1
 smcWord _XMaxMinus1
-	jr	gfx_FloodFill.atov			; for (; (unsigned)x<=xmax && p(x, y) == ov; x++) { s(x, y); }
-gfx_FloodFill.forloop1:
-	ld	a, 0
-.set gfx_FloodFill.newcolor1, .-1
-	ld	(de), a
-	inc	de
-	inc	bc
-gfx_FloodFill.atov:
 	sbc	hl, bc
-	jr	c, gfx_FloodFill.ovat
-	add	hl, bc
-	ld	a, (de)
-	cp	a, 0
+	jr	c, gfx_FloodFill.ovat			; for (; (unsigned)x<=xmax && p(x, y) == ov; x++) { s(x, y); }
+	srl	h
+	rr	l
+	ld	b, l
+	inc	b
+	ex	de, hl
+	ld	a, 0
 .set gfx_FloodFill.oldcolor1, .-1
-	jr	z, gfx_FloodFill.forloop1
+	ld	e, 0
+.set gfx_FloodFill.newcolor1, .-1
+	jr	nc, gfx_FloodFill.forloop1odd
+gfx_FloodFill.forloop1:
+	cp	a, (hl)
+	jr	nz, gfx_FloodFill.forloop1end
+	ld	(hl), e
+	inc	hl
+gfx_FloodFill.forloop1odd:
+	cp	a, (hl)
+	jr	nz, gfx_FloodFill.forloop1end
+	ld	(hl), e
+	inc	hl
+	djnz	gfx_FloodFill.forloop1
+gfx_FloodFill.forloop1end:
+	ld	de, (ix + 12)
+	or	a, a
+	sbc	hl, de
+	push	hl
+	pop	bc
 
 _FloodFill_smc_base:
 
 gfx_FloodFill.ovat:
 	ld	(ix + 6), bc
-	lea	de, ix - 24		; push(y, l, x-1, dy);
-	lea	hl, iy+0
-	or	a, a
-	sbc	hl, de
-	jr	nc, gfx_FloodFill.badpush1
-	ld	a, (ix - 4)
-	add	a, (ix + 9)
-	sub	a, 0			; check if y coordinate is in bounds
-smcByte _YMin
-	cp	a, ti.lcdHeight
-smcByte _YSpan
-	jr	nc, gfx_FloodFill.badpush1
+	ld	hl, (ix - 11)		; push(y, l, x-1, dy);
 	dec	bc
-	ld	(iy + 3), bc
-	ld	a, (ix + 9)
-	ld	(iy + 6), a
-	ld	bc, (ix - 11)
-	ld	(iy + 0), bc
 	ld	a, (ix - 4)
-	ld	(iy + 7), a
-	lea	iy, iy + 8
-gfx_FloodFill.badpush1:
+	call	gfx_FloodFill.push
 	ld	hl, (ix - 15)		; if (x>x2+1) { push(y, x2+1, x-1, -dy); }
-	ld	bc, (ix + 6)
-	inc	hl
 	or	a, a
 	sbc	hl, bc
 	jr	nc, gfx_FloodFill.skip
-	lea	de, ix - 24
-	lea	hl, iy+0
-	or	a, a
-	sbc	hl, de
-	jr	nc, gfx_FloodFill.badpush2
-	ld	a, (ix + 9)
-	sub	a, (ix - 4)
-	sub	a, 0			; check if y coordinate is in bounds
-smcByte _YMin
-	cp	a, ti.lcdHeight
-smcByte _YSpan
-	jr	nc, gfx_FloodFill.badpush2
-	dec	bc
-	ld	(iy + 3), bc
-	ld	bc, (ix - 15)
-	inc	bc
-	ld	(iy + 0), bc
+	ld	hl, (ix - 15)
+	inc	hl
 	xor	a, a
 	sub	a, (ix - 4)
-	ld	(iy + 7), a
-	ld	a, (ix + 9)
-	ld	(iy + 6), a
-	lea	iy, iy + 8
-gfx_FloodFill.skip:
-gfx_FloodFill.badpush2:				; skip: for (x++; (unsigned)x<=x2 && p(x, y) != ov; x++);
+	call	gfx_FloodFill.push
+gfx_FloodFill.skip:				; skip: for (x++; (unsigned)x<=x2 && p(x, y) != ov; x++);
 	ld	bc, (ix + 6)
 	inc	bc
-
-	ld	hl, (CurrentBuffer)
-	add	hl, bc
-	ld	e, (ix + 9)
-	ld	d, ti.lcdWidth / 2
-	mlt	de
-	add	hl, de
-	add	hl, de
-	ex	de, hl			; de -> draw location
 	ld	hl, (ix - 15)
-
-	jr	gfx_FloodFill.whileloop
-
-gfx_FloodFill.forloop2:
-	inc	bc
-	inc	de
-gfx_FloodFill.whileloop:
 	or	a, a
 	sbc	hl, bc
-	add	hl, bc
 	jr	c, gfx_FloodFill.done
-	ld	a, (de)
-	xor	a, 0
+	inc	hl
+	push	hl
+	ld	hl, (ix + 12)
+	add	hl, bc
+	pop	bc
+	ld	a, 0
 .set gfx_FloodFill.oldcolor2, .-1
-	jr	nz, gfx_FloodFill.forloop2
-	; Z and NC
-gfx_FloodFill.done:	; <-- NZ and C
-	ld	(ix + 6), bc
+	cpir
+	jr	nz, gfx_FloodFill.done
+	dec	hl
+	ex	de, hl			; de -> draw location
+	ld	hl, (ix - 15)
+	sbc	hl, bc
+	push	hl
+	pop	bc
 	ld	(ix - 11), bc			; l = x;
-	jp	nc, gfx_FloodFill.forloop1start	; } while ((unsigned)x<=x2);
+	jr	gfx_FloodFill.forloop1start	; } while ((unsigned)x<=x2);
 
+gfx_FloodFill.done:
 	ld	hl, 0
 .set gfx_FloodFill.stack, .-3
 	lea	de, iy+0
@@ -5629,6 +5476,26 @@ gfx_FloodFill.done:	; <-- NZ and C
 gfx_FloodFill.return:
 	ld	sp, ix
 	pop	ix
+	ret
+
+gfx_FloodFill.push:
+	ld	(iy + 0), hl
+	ld	(iy + 3), bc
+	ld	(iy + 7), a
+	add	a, (ix + 9)
+	sub	a, 0			; check if y coordinate is in bounds
+smcByte _YMin
+	cp	a, ti.lcdHeight
+smcByte _YSpan
+	ret	nc
+	ld	a, (ix + 9)
+	ld	(iy + 6), a
+	lea	hl, iy + 0
+	lea	de, ix - 24
+	or	a, a
+	sbc	hl, de
+	ret	nc			; check stack limit
+	lea	iy, iy + 8
 	ret
 
 ;-------------------------------------------------------------------------------
