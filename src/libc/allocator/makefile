@@ -36,13 +36,9 @@ build/allocator_standard.a: build/allocator_standard.o
 	$(Q)$(call MKDIR,build)
 	$(Q)$(EZAR) rcs $@ $^
 
-build/allocator_standard.o: build/allocator_standard.src
+build/allocator_standard.o: allocator_standard.src
 	$(Q)$(call MKDIR,build)
 	$(Q)$(EZAS) $(EZASFLAGS) $< -o $@
-
-build/allocator_standard.src: allocator_standard.c
-	$(Q)$(call MKDIR,build)
-	$(Q)$(EZCC) $(EZCFLAGS) $< -o $@
 
 clean:
 	$(Q)$(call RMDIR,build)
