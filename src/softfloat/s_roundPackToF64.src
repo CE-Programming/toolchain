@@ -1,0 +1,174 @@
+	.assume	adl=1
+
+	.include	"fenv.inc"
+
+	.section	.text
+	.global	_softfloat_roundPackToF64
+	.type	_softfloat_roundPackToF64, @function
+
+_softfloat_roundPackToF64:
+	ld	iy, 0
+	add	iy, sp
+	ld	hl, 0
+	ld	l, (iy + 6)
+	ld	h, (iy + 7)
+	ld	de, $7FD
+	or	a, a
+	sbc	hl, de
+	jp	c, .L.round
+	jr	z, .L.maxexp
+	bit	7, (iy + 7)
+	jr	z, .L.overflow
+	call	.L.halfadd
+	cpl
+	ld	c, a
+	ld	a, (iy + 6)
+	and	a, (iy + 7)
+	inc	a
+	jr	z, .L.tiny
+	ld	c, $80
+.L.tiny:
+	push	bc
+	ld	hl, $010000
+	ld	de, 0
+	ld	e, (iy + 6)
+	ld	d, (iy + 7)
+	or	a, a
+	sbc	hl, de
+	ld	de, 0
+	push	de
+	push	hl
+	ld	hl, (iy + 15)
+	push	hl
+	ld	hl, (iy + 12)
+	push	hl
+	ld	hl, (iy + 9)
+	push	hl
+	call	_softfloat_shiftRightJam64
+	pop	iy
+	pop	iy
+	pop	iy
+	pop	iy
+	pop	iy
+	ld	iy, 3
+	add	iy, sp
+	ld	(iy + 9), hl
+	ld	(iy + 12), de
+	ld	(iy + 15), c
+	ld	(iy + 16), b
+	xor	a, a
+	ld	(iy + 6), a
+	ld	(iy + 7), a
+	pop	bc
+	bit	7, c
+	jr	z, .L.round
+	ld	a, h
+	and	a, 3
+	or	a, l
+	jr	z, .L.round
+	ld	hl, ___fe_cur_env
+	set	FE_UNDERFLOW_BIT, (hl)
+	jr	.L.round
+
+.L.maxexp:
+	call	.L.halfadd
+	rla
+	jr	nc, .L.round
+.L.overflow:
+	ld	hl, ___fe_cur_env
+	ld	a, (hl)
+	or	a, FE_OVERFLOW_MASK | FE_INEXACT_MASK
+	ld	(hl), a
+	ld	a, (iy + 3)
+	rrca
+	or	a, $7F
+	ld	b, a
+	ld	c, $F0
+	sbc	hl, hl
+	ex	de, hl
+	sbc	hl, hl
+	ret
+.L.round:
+	ld	a, (iy + 10)
+	and	a, 3
+	ld	d, a
+	ld	e, (iy + 9)
+	or	a, e
+	jr	z, .L.exact
+	ld	hl, ___fe_cur_env
+	set	FE_INEXACT_BIT, (hl)
+.L.exact:
+	ld	b, 2
+.L.shift:
+	srl	(iy + 16)
+	rr	(iy + 15)
+	rr	(iy + 14)
+	rr	(iy + 13)
+	rr	(iy + 12)
+	rr	(iy + 11)
+	rr	(iy + 10)
+	djnz	.L.shift
+	ld	a, d
+	cp	a, 2
+	jr	c, .L.noinc
+	jr	nz, .L.inc
+	ld	a, e
+	or	a, a
+	jr	nz, .L.inc
+	bit	0, (iy + 10)
+	jr	z, .L.noinc
+.L.inc:
+	lea	hl, iy + 10
+.L.incloop:
+	inc	(hl)
+	jr	nz, .L.noinc
+	inc	hl
+	jr	.L.incloop
+.L.noinc:
+	ld	a, (iy + 16)
+	or	a, a
+	jr	nz, .L.pack
+	lea	hl, iy + 10
+	ld	b, 6
+.L.orloop:
+	or	a, (hl)
+	inc	hl
+	djnz	.L.orloop
+	jr	nz, .L.pack
+	ld	(iy + 6), a
+	ld	(iy + 7), a
+.L.pack:
+	ld	l, (iy + 6)
+	ld	h, (iy + 7)
+	add	hl, hl
+	add	hl, hl
+	add	hl, hl
+	add	hl, hl
+	ld	a, (iy + 3)
+	rrca
+	add	a, h
+	ld	b, a
+	ld	a, l
+	add	a, (iy + 16)
+	ld	c, a
+	jr	nc, .L.load
+	inc	b
+.L.load:
+	ld	hl, (iy + 10)
+	ld	de, (iy + 13)
+	ret
+
+.L.halfadd:
+	lea	hl, iy + 10
+	ld	bc, $000702
+	or	a, a
+.L.halfaddloop:
+	ld	a, (hl)
+	adc	a, c
+	ld	c, 0
+	inc	hl
+	djnz	.L.halfaddloop
+	ret
+
+	.extern	_softfloat_shiftRightJam64
+	.extern	___fe_cur_env

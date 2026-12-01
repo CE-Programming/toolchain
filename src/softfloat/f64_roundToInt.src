@@ -1,0 +1,287 @@
+	.assume	adl=1
+
+	.include	"fenv.inc"
+
+	.section	.text
+
+	.global	_floorl
+	.type	_floorl, @function
+	.global	_ceill
+	.type	_ceill, @function
+	.global	_roundl
+	.type	_roundl, @function
+	.global	_roundevenl
+	.type	_roundevenl, @function
+	.global	_nearbyintl
+	.type	_nearbyintl, @function
+	.global	_rintl
+	.type	_rintl, @function
+
+_floorl:
+	ld	a, 2
+	jr	.L.no_exact
+_ceill:
+	ld	a, 3
+	jr	.L.no_exact
+_roundl:
+	ld	a, 4
+	jr	.L.no_exact
+_roundevenl:
+	xor	a, a
+	jr	.L.no_exact
+_rintl:
+	ld	c, 1
+	jr	.L.env
+_nearbyintl:
+	ld	c, 0
+.L.env:
+	ld	a, (___fe_cur_env)
+	and	a, 3
+	jr	.L.start
+.L.no_exact:
+	ld	c, 0
+.L.start:
+	ld	iy, 0
+	add	iy, sp
+	ld	b, a
+	ld	hl, 0
+	ld	a, (iy + 10)
+	and	a, $7F
+	ld	h, a
+	ld	l, (iy + 9)
+	srl	h
+	rr	l
+	srl	h
+	rr	l
+	srl	h
+	rr	l
+	srl	h
+	rr	l
+	ld	de, $3FF
+	or	a, a
+	sbc	hl, de
+	jp	c, .L.small
+	ld	de, $433 - $3FF
+	sbc	hl, de
+	jp	nc, .L.big
+	ld	a, l
+	neg
+	push	bc
+	push	af
+	dec	a
+	call	.L.bitptr
+	ld	d, a
+	and	a, (hl)
+	ld	e, a
+	ld	a, d
+	cpl
+	and	a, (hl)
+	ld	(hl), a
+	ld	d, e
+	pop	af
+	call	.L.bitptr
+	ld	e, a
+	dec	a
+	and	a, (hl)
+	push	af
+	ld	a, e
+	dec	a
+	cpl
+	and	a, (hl)
+	ld	(hl), a
+	pop	af
+	push	hl
+	push	de
+	lea	de, iy + 3
+.L.clear:
+	or	a, a
+	sbc	hl, de
+	add	hl, de
+	jr	z, .L.cleared
+	dec	hl
+	or	a, (hl)
+	ld	(hl), 0
+	jr	.L.clear
+.L.cleared:
+	pop	de
+	pop	hl
+	pop	bc
+	push	af
+	or	a, d
+	jr	nz, .L.inexact
+	pop	af
+	jr	.L.load
+.L.inexact:
+	bit	0, c
+	jr	z, .L.no_flag
+	push	hl
+	ld	hl, ___fe_cur_env
+	set	FE_INEXACT_BIT, (hl)
+	pop	hl
+.L.no_flag:
+	pop	af
+	ld	c, a
+	ld	a, b
+	or	a, a
+	jr	nz, .L.not_even
+	or	a, d
+	jr	z, .L.load
+	ld	a, (hl)
+	and	a, e
+	or	a, c
+	jr	z, .L.load
+	jr	.L.add
+.L.not_even:
+	cp	a, 4
+	jr	z, .L.half
+	cp	a, 1
+	jr	z, .L.load
+	rrca
+	xor	a, (iy + 10)
+	jp	p, .L.load
+	jr	.L.add
+.L.half:
+	ld	a, d
+	or	a, a
+	jr	z, .L.load
+	jr	.L.add
+.L.add_loop:
+	inc	hl
+	ld	e, 1
+.L.add:
+	ld	a, (hl)
+	add	a, e
+	ld	(hl), a
+	jr	c, .L.add_loop
+.L.load:
+	ld	hl, (iy + 3)
+	ld	de, (iy + 6)
+	ld	bc, (iy + 9)
+	ret
+
+.L.big:
+	add	hl, de
+	ld	de, $7FF - $3FF
+	or	a, a
+	sbc	hl, de
+	jr	nz, .L.load
+	call	.L.frac
+	jr	z, .L.load
+	or	a, a
+	sbc	hl, hl
+	push	hl
+	push	hl
+	push	hl
+	ld	hl, (iy + 9)
+	push	hl
+	ld	hl, (iy + 6)
+	push	hl
+	ld	hl, (iy + 3)
+	push	hl
+	call	_softfloat_propagateNaNF64UI
+	ld	iy, 18
+	add	iy, sp
+	ld	sp, iy
+	ret
+
+.L.small:
+	add	hl, de
+	call	.L.frac
+	jr	nz, .L.small_nonzero
+	ld	a, l
+	or	a, h
+	jr	z, .L.load
+.L.small_nonzero:
+	bit	0, c
+	jr	z, .L.small_flag
+	ld	a, (___fe_cur_env)
+	or	a, FE_INEXACT_MASK
+	ld	(___fe_cur_env), a
+.L.small_flag:
+	ld	a, (iy + 10)
+	and	a, $80
+	ld	c, a
+	ld	a, b
+	cp	a, 2
+	jr	z, .L.small_min
+	cp	a, 3
+	jr	z, .L.small_max
+	cp	a, 1
+	jr	z, .L.small_zero
+	ld	de, $3FE
+	or	a, a
+	sbc	hl, de
+	jr	nz, .L.small_zero
+	ld	a, b
+	or	a, a
+	jr	nz, .L.small_one
+	call	.L.frac
+	jr	z, .L.small_zero
+	jr	.L.small_one
+.L.small_min:
+	bit	7, c
+	jr	z, .L.small_zero
+	jr	.L.small_one
+.L.small_max:
+	bit	7, c
+	jr	nz, .L.small_zero
+.L.small_one:
+	ld	a, c
+	or	a, $3F
+	ld	b, a
+	ld	c, $F0
+	jr	.L.small_ret
+.L.small_zero:
+	ld	b, c
+	ld	c, 0
+.L.small_ret:
+	or	a, a
+	sbc	hl, hl
+	ex	de, hl
+	sbc	hl, hl
+	ret
+
+.L.frac:
+	push	hl
+	ld	a, (iy + 9)
+	and	a, $0F
+	lea	hl, iy + 3
+	ld	e, 6
+.L.frac_loop:
+	or	a, (hl)
+	inc	hl
+	dec	e
+	jr	nz, .L.frac_loop
+	pop	hl
+	or	a, a
+	ret
+
+.L.bitptr:
+	push	de
+	push	bc
+	ld	e, a
+	rrca
+	rrca
+	rrca
+	and	a, $1F
+	lea	hl, iy + 3
+	ld	bc, 0
+	ld	c, a
+	add	hl, bc
+	ld	a, e
+	and	a, 7
+	ld	e, a
+	ld	a, 1
+	inc	e
+	jr	.L.bitptr_next
+.L.bitptr_loop:
+	add	a, a
+.L.bitptr_next:
+	dec	e
+	jr	nz, .L.bitptr_loop
+	pop	bc
+	pop	de
+	ret
+
+	.extern	_softfloat_propagateNaNF64UI
+	.extern	___fe_cur_env
