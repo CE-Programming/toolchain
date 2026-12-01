@@ -3152,7 +3152,7 @@ gfx_SetTextTransparentColor:
 ;  arg0 : Color index to set transparent text to
 ; Returns:
 ;  Previous text color palette index
-	setSmcBytes _TextTPColor, 4
+	setSmcBytes _TextTPColor, 2
 
 ;-------------------------------------------------------------------------------
 gfx_SetFontHeight:
@@ -3218,9 +3218,7 @@ gfx_SetTextScale:
 	ld	de, _TextWidthScale
 	ld	hl, _TextScaleJump
 	cp	a, c
-	jr	z, gfx_SetTextScale.match
-	jr	gfx_SetTextScale.nomatch
-gfx_SetTextScale.match:
+	jr	nz, gfx_SetTextScale.nomatch
 	dec	a
 	jr	z, gfx_SetTextScale.bothone	; if they are both one; just use normal drawing
 	inc	a
@@ -3307,45 +3305,58 @@ _PrintChar.fixed:
 	add	hl, bc
 	ld	bc, (CurrentBuffer)
 	add	hl, bc
-	ex	de, hl			; de = draw location
-	ld	a, l			; l = character
-	sbc	hl, hl
-	ld	l, a			; hl = character
-	add	hl, hl
-	add	hl, hl
-	add	hl, hl
-	ld	bc, (_TextData)		; get text data array
-	add	hl, bc
-	ld	iy, 0
+	ld	d, 8
+	mlt	de
+	ld	iy, (_TextData)		; get text data array
+	add	iy, de
 	ld	ixl, 8
 smcByte _TextHeight
 	wait_quick
-	jr	_PrintLargeFont		; SMC the jump
+	jr	_PrintNormalFont		; SMC the jump
 .equ _TextScaleJump, . - 1
 _PrintNormalFont:
-_PrintNormalFont.loop:
-	ld	c, (hl)			; c = 8 pixels
-	add	iy, de			; get draw location
-	lea	de, iy+0
-	ld	b, ixh
-_PrintNormalFont.nextpixel:
-	ld	a, TEXT_BG_COLOR
-smcByte _TextBGColor
-	rlc	c
-	jr	nc, _PrintNormalFont.bgcolor
-	ld	a, TEXT_FG_COLOR
-smcByte _TextFGColor
-_PrintNormalFont.bgcolor:
-	cp	a, TEXT_TP_COLOR	; check if transparent
+	ld	a, TEXT_TP_COLOR
 .equ gfx_PrintChar.transparent_color, .-1
 smcByte _TextTPColor
-	jr	z, _PrintNormalFont.transparent
-	ld	(de), a
-_PrintNormalFont.transparent:
-	inc	de			; move to next pixel
-	djnz	_PrintNormalFont.nextpixel
-	ld	de, ti.lcdWidth
+	ld	c, a
+	ld	a, TEXT_BG_COLOR
+smcByte _TextBGColor
+	ld	d, a
+	sub	a, c
+	jr	z, _PrintNormalFont.bgtransparent
+	ld	a, 0x72
+_PrintNormalFont.bgtransparent:
+	ld	(_PrintNormalFont.bgcolor), a
+	ld	a, TEXT_FG_COLOR
+smcByte _TextFGColor
+	ld	e, a
+	sub	a, c
+	jr	z, _PrintNormalFont.fgtransparent
+	ld	a, 0x77
+_PrintNormalFont.fgtransparent:
+	ld	(_PrintNormalFont.fgcolor), a
+	ld	a, e
+_PrintNormalFont.loop:
+	ld	c, (iy + 0)
+	inc	iy
+	push	hl
+	ld	b, ixh
+_PrintNormalFont.nextpixel:
+	rlc	c
+	jr	nc, _PrintNormalFont.bgcolor
+_PrintNormalFont.fgcolor:
+	ld	(hl), a
 	inc	hl
+	djnz	_PrintNormalFont.nextpixel
+	jr	_PrintNormalFont.nextrow
+_PrintNormalFont.bgcolor:
+	ld	(hl), d
+	inc	hl
+	djnz	_PrintNormalFont.nextpixel
+_PrintNormalFont.nextrow:
+	pop	hl
+	ld	bc, ti.lcdWidth
+	add	hl, bc
 	dec	ixl
 	jr	nz, _PrintNormalFont.loop
 	pop	hl			; restore hl and stack pointer
@@ -3358,6 +3369,9 @@ _PrintLargeFont:
 ; This is so that way unscaled font can still be reasonably fast
 ; Returns:
 ;  None
+	push	hl
+	ex	(sp), iy
+	pop	hl
 _PrintLargeFont.loop:
 	ld	b, 1
 .equ _TextHeightScale, .-1
@@ -3365,14 +3379,14 @@ _PrintLargeFont.loop:
 	ld	c, (hl)			; c = 8 pixels
 _PrintLargeFont.hscale:
 	push	bc
-	add	iy, de			; get draw location
 	lea	de, iy+0
 	ld	b, ixh
+	ld	h, 1
+.equ _TextWidthScale, .-1
 _PrintLargeFont.inner:
 	ld	a, TEXT_BG_COLOR
 smcByte _TextBGColor
-	ld	l, 1
-.equ _TextWidthScale, .-1
+	ld	l, h
 	rlc	c
 	jr	nc, _PrintLargeFont.bgcolor
 	ld	a, TEXT_FG_COLOR
@@ -3398,6 +3412,7 @@ _PrintLargeFont.wscale1:
 	djnz	_PrintLargeFont.inner
 _PrintLargeFont.done:
 	ld	de, ti.lcdWidth
+	add	iy, de
 
 	pop	bc
 	djnz	_PrintLargeFont.hscale
@@ -3430,7 +3445,6 @@ _PrintChar_Clip:
 	add	hl, bc
 	ld	a, (hl)			; a = char width
 _PrintChar_Clip.fixedwidth:
-	or	a, a
 	sbc	hl, hl
 	ld	l, e			; hl = character
 	add	hl, hl
@@ -3623,15 +3637,6 @@ gfx_GetSpriteChar:
 	pop	de
 	push	de
 	push	hl
-	ld	a, (_TextFixedWidth)
-	or	a, a
-	jr	nz, gfx_GetSpriteChar.fixed
-	sbc	hl, hl
-	ld	l, e			; hl = character
-	ld	bc, (_CharSpacing)
-	add	hl, bc
-	ld	a, (hl)			; a = char width
-gfx_GetSpriteChar.fixed:
 	or	a, a
 	sbc	hl, hl
 	ld	l, e			; hl = character
@@ -3675,19 +3680,6 @@ smcByte _TextBGColor
 	ld	a, TEXT_FG_COLOR
 smcByte _TextFGColor
 _GetChar.bgcolor:
-	cp	a, TEXT_TP_COLOR	; check if transparent
-smcByte _TextTPColor
-	jr	z, _GetChar.transparent
-	ld	(de), a
-	inc	de
-	djnz	_GetChar.nextpixel
-	inc	hl
-	dec	iyl
-	jr	nz, _GetChar.loop
-	ret
-_GetChar.transparent:
-	ld	a, 0
-smcByte _TextTPColor
 	ld	(de), a
 	inc	de			; move to next pixel
 	djnz	_GetChar.nextpixel
