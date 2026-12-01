@@ -1,0 +1,69 @@
+	.assume	adl=1
+
+	.section	.text._npf_putc_impl
+
+	.global	_npf_putc_impl
+	.type	_npf_putc_impl, @function
+
+_npf_putc_impl:
+	ld	hl, (_npf_pc_cnt + 6)
+	inc	hl
+	ld	(_npf_pc_cnt + 6), hl
+	ld	hl, 3
+	add	hl, sp
+	ld	a, (hl)
+	ld	hl, (_npf_pc_cnt + 3)
+	push	hl
+	rlca
+	rrca
+	sbc	hl, hl
+	ld	l, a
+	push	hl
+	ld	hl, (_npf_pc_cnt)
+	call	__indcallhl
+	pop	hl
+	pop	hl
+	ret
+
+	.section	.text._npf_bufputc
+
+	.global	_npf_bufputc
+	.type	_npf_bufputc, @function
+
+_npf_bufputc:
+	pop	bc
+	pop	de
+	pop	iy
+	push	iy
+	push	de
+	push	bc
+	ld	hl, (iy + 6)
+	ld	bc, (iy + 3)
+	or	a, a
+	sbc	hl, bc
+	ret	nc
+	add	hl, bc
+	push	hl
+	inc	hl
+	ld	(iy + 6), hl
+	pop	bc
+	ld	hl, (iy)
+	add	hl, bc
+	ld	(hl), e
+	ret
+
+	.section	.text._npf_bufputc_nop
+
+	.global	_npf_bufputc_nop
+	.type	_npf_bufputc_nop, @function
+
+_npf_bufputc_nop:
+	ret
+
+	.section	.bss._npf_pc_cnt
+
+	.global	_npf_pc_cnt
+_npf_pc_cnt:
+	.ds	9
+
+	.extern	__indcallhl

@@ -573,6 +573,7 @@ static int npf_parse_format_spec(char const *format, npf_format_spec_t *out_spec
   return (int)(cur - format);
 }
 
+#ifndef _EZ80
 static NPF_NOINLINE int npf_utoa_rev(
     npf_uint_t val, char *buf, uint_fast8_t base, char case_adj) {
   uint_fast8_t n = 0;
@@ -584,6 +585,9 @@ static NPF_NOINLINE int npf_utoa_rev(
   } while (val);
   return (int)n;
 }
+#else
+int npf_utoa_rev(npf_uint_t val, char *buf, uint_fast8_t base, char case_adj);
+#endif
 
 #if NANOPRINTF_USE_FLOAT_FORMAT_SPECIFIERS == 1
 
@@ -937,12 +941,17 @@ static int npf_bin_len(npf_uint_t u) {
 }
 #endif
 
+#ifndef _EZ80
 static void npf_bufputc(int c, void *ctx) {
   npf_bufputc_ctx_t *bpc = (npf_bufputc_ctx_t *)ctx;
   if (bpc->cur < bpc->len) { bpc->dst[bpc->cur++] = (char)c; }
 }
 
 static void npf_bufputc_nop(int c, void *ctx) { (void)c; (void)ctx; }
+#else
+void npf_bufputc(int c, void *ctx);
+void npf_bufputc_nop(int c, void *ctx);
+#endif
 
 typedef struct npf_cnt_putc_ctx {
   npf_putc pc;
@@ -950,6 +959,7 @@ typedef struct npf_cnt_putc_ctx {
   int n;
 } npf_cnt_putc_ctx_t;
 
+#ifndef _EZ80
 #ifdef NANOPRINTF_STATIC_GLOBALS
 static npf_cnt_putc_ctx_t pc_cnt;
 #endif
@@ -965,6 +975,12 @@ static void NPF_PUTC_IMPL(char VAL) { npf_putc_cnt((int)(VAL), &pc_cnt); }
 #define NPF_PUTC(VAL) NPF_PUTC_IMPL(VAL)
 #else
 #define NPF_PUTC(VAL) do { npf_putc_cnt((int)(VAL), &pc_cnt); } while (0)
+#endif
+#else
+extern npf_cnt_putc_ctx_t npf_pc_cnt;
+#define pc_cnt npf_pc_cnt
+void npf_putc_impl(char c);
+#define NPF_PUTC(VAL) npf_putc_impl(VAL)
 #endif
 
 #define NPF_EXTRACT(MOD, CAST_TO, EXTRACT_AS) \
