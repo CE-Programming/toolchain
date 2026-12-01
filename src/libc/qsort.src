@@ -1,0 +1,169 @@
+	.assume	adl=1
+
+	.section	.text
+
+	.global	_qsort
+	.type	_qsort, @function
+
+_qsort:
+	push	ix
+	ld	ix, 0
+	add	ix, sp
+	lea	hl, ix - 9
+	ld	sp, hl
+	ld	hl, (ix + 9)
+	dec	hl
+	ld	bc, (ix + 12)
+	call	__imulu
+	ld	de, (ix + 6)
+	add	hl, de
+	ld	(ix + 9), hl
+.L.partition:
+	ld	hl, (ix + 9)
+	ld	de, (ix + 6)
+	ld	(ix - 6), de
+	ld	(ix - 9), hl
+	or	a, a
+	sbc	hl, de
+	ld	bc, (ix + 12)
+	call	__idivu
+	call	__ishru_1
+	call	__imulu
+	add	hl, de
+	ld	(ix - 3), hl
+.L.scan_i:
+	ld	hl, (ix - 6)
+	ld	de, (ix - 3)
+	call	.L.compare
+	jr	nc, .L.scan_j
+	ld	hl, (ix - 6)
+	ld	de, (ix + 12)
+	add	hl, de
+	ld	(ix - 6), hl
+	jr	.L.scan_i
+.L.scan_j:
+	ld	hl, (ix - 3)
+	ld	de, (ix - 9)
+	call	.L.compare
+	jr	nc, .L.scanned
+	ld	hl, (ix - 9)
+	ld	de, (ix + 12)
+	or	a, a
+	sbc	hl, de
+	ld	(ix - 9), hl
+	jr	.L.scan_j
+.L.scanned:
+	ld	hl, (ix - 6)
+	ld	de, (ix - 9)
+	or	a, a
+	sbc	hl, de
+	jr	z, .L.step
+	jr	nc, .L.partitioned
+	add	hl, de
+	ld	bc, (ix + 12)
+.L.swap:
+	ld	a, (de)
+	ldi
+	dec	hl
+	ld	(hl), a
+	inc	hl
+	jp	pe, .L.swap
+	ld	hl, (ix - 3)
+	ld	de, (ix - 6)
+	or	a, a
+	sbc	hl, de
+	ld	de, (ix - 9)
+	jr	z, .L.set_x
+	ld	hl, (ix - 3)
+	or	a, a
+	sbc	hl, de
+	jr	nz, .L.step
+	ld	de, (ix - 6)
+.L.set_x:
+	ld	(ix - 3), de
+.L.step:
+	ld	hl, (ix - 6)
+	ld	de, (ix + 12)
+	add	hl, de
+	ld	(ix - 6), hl
+	ld	hl, (ix - 9)
+	or	a, a
+	sbc	hl, de
+	ld	(ix - 9), hl
+	ld	de, (ix - 6)
+	or	a, a
+	sbc	hl, de
+	jp	nc, .L.scan_i
+.L.partitioned:
+	ld	hl, (ix + 9)
+	ld	de, (ix - 6)
+	or	a, a
+	sbc	hl, de
+	ex	de, hl
+	ld	hl, (ix - 9)
+	ld	bc, (ix + 6)
+	or	a, a
+	sbc	hl, bc
+	or	a, a
+	sbc	hl, de
+	call	pe, __setflag
+	jp	p, .L.sort_right
+	ld	hl, (ix - 6)
+	ld	de, (ix + 9)
+	or	a, a
+	sbc	hl, de
+	jr	nc, .L.sort_left
+	add	hl, de
+	push	hl
+	push	de
+.L.sort_left:
+	ld	hl, (ix - 9)
+	ld	(ix + 9), hl
+	jr	.L.next
+.L.sort_right:
+	ld	hl, (ix + 6)
+	ld	de, (ix - 9)
+	or	a, a
+	sbc	hl, de
+	jr	nc, .L.sort_right_only
+	add	hl, de
+	push	hl
+	push	de
+.L.sort_right_only:
+	ld	hl, (ix - 6)
+	ld	(ix + 6), hl
+.L.next:
+	ld	hl, (ix + 6)
+	ld	de, (ix + 9)
+	or	a, a
+	sbc	hl, de
+	jp	c, .L.partition
+	lea	hl, ix - 9
+	or	a, a
+	sbc	hl, sp
+	jr	z, .L.done
+	pop	de
+	pop	hl
+	ld	(ix + 6), hl
+	ld	(ix + 9), de
+	jp	.L.partition
+.L.done:
+	ld	sp, ix
+	pop	ix
+	ret
+
+.L.compare:
+	push	de
+	push	hl
+	ld	hl, (ix + 15)
+	call	__indcallhl
+	pop	de
+	pop	de
+	add	hl, hl
+	ret
+
+	.extern	__idivu
+	.extern	__imulu
+	.extern	__ishru_1
+	.extern	__indcallhl
+	.extern	__setflag
