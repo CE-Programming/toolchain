@@ -1,0 +1,214 @@
+	.assume	adl=1
+
+	.section	.text
+
+	.global	_malloc
+	.type	_malloc, @function
+
+	.global	_free
+	.type	_free, @function
+
+	.global	_realloc
+	.type	_realloc, @function
+
+_malloc:
+	pop	bc
+	ex	(sp), hl
+	push	bc
+	dec	hl
+	ld	bc, 7
+	add	hl, bc
+	jr	c, .L.null
+	ex	de, hl
+	ld	iy, _heap_base
+.L.search:
+	lea	bc, iy + 0
+	ld	iy, (iy)
+	lea	hl, iy + 0
+	add	hl, de
+	or	a, a
+	sbc	hl, de
+	jr	z, .L.extend
+	ld	hl, (iy + 3)
+	or	a, a
+	sbc	hl, de
+	jr	c, .L.search
+	push	de
+	ld	de, 7
+	sbc	hl, de
+	add	hl, de
+	pop	de
+	jr	c, .L.whole
+	ld	(iy + 3), hl
+	ex	de, hl
+	add	iy, de
+	ld	(iy + 3), hl
+	lea	hl, iy + 6
+	ret
+.L.whole:
+	ld	hl, (iy)
+	push	bc
+	lea	bc, iy + 6
+	pop	iy
+	ld	(iy), hl
+	push	bc
+	pop	hl
+	ret
+.L.extend:
+	ld	hl, ___heap_high
+	ld	bc, (_heap_ptr)
+	or	a, a
+	sbc	hl, bc
+	sbc	hl, de
+	jr	c, .L.null
+	push	bc
+	pop	iy
+	ld	(iy + 3), de
+	ex	de, hl
+	add	hl, bc
+	ld	(_heap_ptr), hl
+	lea	hl, iy + 6
+	ret
+.L.null:
+	or	a, a
+	sbc	hl, hl
+	ret
+
+_free:
+	pop	de
+	ex	(sp), hl
+	push	de
+	add	hl, de
+	or	a, a
+	sbc	hl, de
+	ret	z
+	push	ix
+	ld	de, -6
+	add	hl, de
+	push	hl
+	pop	iy
+	dec	hl
+	ex	de, hl
+	ld	ix, _heap_base
+.L.find:
+	ld	hl, (ix)
+	dec	hl
+	or	a, a
+	sbc	hl, de
+	jr	nc, .L.found
+	ld	ix, (ix)
+	jr	.L.find
+
+.L.found:
+	ld	de, (ix)
+	ld	bc, (iy + 3)
+	lea	hl, iy + 0
+	add	hl, bc
+	or	a, a
+	sbc	hl, de
+	jr	nz, .L.link_next
+	ex	de, hl
+	ld	de, (hl)
+	ld	(iy), de
+	inc	hl
+	inc	hl
+	inc	hl
+	ld	hl, (hl)
+	add	hl, bc
+	ld	(iy + 3), hl
+	jr	.L.merge_prev
+
+.L.link_next:
+	ld	(iy), de
+.L.merge_prev:
+	ld	bc, (ix + 3)
+	lea	hl, ix + 0
+	add	hl, bc
+	lea	de, iy + 0
+	or	a, a
+	sbc	hl, de
+	jr	nz, .L.link_prev
+	ld	hl, (iy + 3)
+	add	hl, bc
+	ld	(ix + 3), hl
+	ld	iy, (iy)
+.L.link_prev:
+	ld	(ix), iy
+	pop	ix
+	ret
+
+_realloc:
+	pop	bc
+	pop	hl
+	pop	de
+	push	de
+	push	hl
+	push	bc
+	push	hl
+	push	de
+	add	hl, bc
+	or	a, a
+	sbc	hl, bc
+	jr	z, .L.realloc_new
+	dec	hl
+	dec	hl
+	dec	hl
+	ld	hl, (hl)
+	ld	bc, -6
+	add	hl, bc
+	or	a, a
+	sbc	hl, de
+	jr	c, .L.realloc_new
+	pop	de
+	pop	hl
+	ret
+.L.realloc_new:
+	call	_malloc
+	pop	de
+	pop	de
+	add	hl, bc
+	or	a, a
+	sbc	hl, bc
+	ret	z
+	ex	de, hl
+	add	hl, bc
+	or	a, a
+	sbc	hl, bc
+	ex	de, hl
+	ret	z
+	push	hl
+	push	de
+	ex	de, hl
+	push	hl
+	dec	hl
+	dec	hl
+	dec	hl
+	ld	hl, (hl)
+	ld	bc, -6
+	add	hl, bc
+	pop	bc
+	push	hl
+	push	bc
+	push	de
+	call	_memcpy
+	pop	hl
+	pop	hl
+	pop	hl
+	call	_free
+	pop	hl
+	pop	hl
+	ret
+
+	.section	.bss._heap_base
+	.local	_heap_base
+_heap_base:
+	.ds	6
+
+	.section	.data._heap_ptr
+	.local	_heap_ptr
+_heap_ptr:
+	.d24	___heap_low
+
+	.extern	___heap_low
+	.extern	___heap_high
+	.extern	_memcpy
