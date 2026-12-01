@@ -1,0 +1,92 @@
+	.assume	adl=1
+
+	.section	.text
+	.global	_floor
+	.type	_floor, @function
+	.global	_floorf
+	.type	_floorf, @function
+
+.ifdef PREFER_OS_LIBC
+
+	.set	_floorf, 0x0220F4
+	.set	_floor, _floorf
+
+.else
+
+_floor:
+_floorf:
+	ld	hl, 6
+	add	hl, sp
+	ld	c, (hl)
+	bit	7, c
+	jp	z, _truncf
+	dec	hl
+	dec	hl
+	dec	hl
+	ld	de, (hl)
+	or	a, a
+	sbc	hl, hl
+	add	hl, de
+	add	hl, hl
+	ld	a, c
+	rla
+	cp	a, 127
+	jr	c, .L.small
+	sub	a, 150
+	jr	nc, .L.self
+	neg
+	ld	b, a
+	ld	hl, 1
+.L.unit:
+	add	hl, hl
+	djnz	.L.unit
+	push	bc
+	push	hl
+	dec	hl
+	push	de
+	pop	bc
+	call	__iand
+	add	hl, bc
+	or	a, a
+	sbc	hl, bc
+	pop	de
+	jr	z, .L.exact
+	ex	de, hl
+	push	hl
+	push	bc
+	pop	hl
+	or	a, a
+	sbc	hl, de
+	pop	de
+	add	hl, de
+	pop	bc
+	ld	e, c
+	ret	nc
+	inc	e
+	ret
+.L.exact:
+	push	bc
+	pop	hl
+	pop	bc
+	ld	e, c
+	ret
+.L.small:
+	or	a, a
+	jr	nz, .L.minus_one
+	add	hl, de
+	or	a, a
+	sbc	hl, de
+	jr	z, .L.self
+.L.minus_one:
+	ld	e, $BF
+	ld	hl, $800000
+	ret
+.L.self:
+	ex	de, hl
+	ld	e, c
+	ret
+
+	.extern	__iand
+	.extern	_truncf
+
+.endif

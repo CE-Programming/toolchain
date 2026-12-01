@@ -3,6 +3,8 @@
 	.section	.text
 	.global	__lltof
 	.type	__lltof, @function
+	.global	__lltof_common
+	.type	__lltof_common, @function
 
 __lltof:
 	push	af
@@ -10,7 +12,89 @@ __lltof:
 	push	bc
 	push	de
 	push	hl
-	call	__lltof_c
+	ld	d, 31
+	ld	a, b
+	rla
+	sbc	a, a
+__lltof_common:
+	ld	iy, 0
+	add	iy, sp
+	ld	c, a
+	ld	(iy + 8), a
+	lea	hl, iy + 7
+	ld	b, 8
+.L.scan:
+	ld	a, (hl)
+	xor	a, c
+	jr	nz, .L.found
+	dec	hl
+	djnz	.L.scan
+	jr	.L.fits
+.L.found:
+	ld	c, a
+	ld	a, b
+	add	a, a
+	add	a, a
+	add	a, a
+.L.bits:
+	sla	c
+	jr	c, .L.top
+	dec	a
+	jr	.L.bits
+.L.top:
+	sub	a, d
+	jr	c, .L.fits
+	jr	z, .L.fits
+	ld	e, a
+	rrca
+	rrca
+	rrca
+	and	a, $1F
+	lea	hl, iy + 0
+	ld	bc, 0
+	ld	c, a
+	add	hl, bc
+	push	hl
+	inc	hl
+	inc	hl
+	inc	hl
+	ld	bc, (hl)
+	pop	hl
+	ld	hl, (hl)
+	ld	a, e
+	and	a, 7
+	sub	a, 8
+	neg
+.L.shift:
+	add	hl, hl
+	rl	c
+	rl	b
+	dec	a
+	jr	nz, .L.shift
+	ld	a, b
+	push	bc
+	push	hl
+	inc	sp
+	pop	bc
+	inc	sp
+	inc	sp
+	call	.L.convert
+	ld	hl, 0
+	srl	e
+	jr	nc, .L.even
+	ld	hl, $800000
+.L.even:
+	add	hl, bc
+	adc	a, e
+	jr	.L.done
+.L.fits:
+	ld	bc, (iy + 0)
+	ld	a, (iy + 3)
+	call	.L.convert
+	push	bc
+	pop	hl
+.L.done:
+	ld	e, a
 	pop	af
 	ld	a, e
 	pop	de
@@ -19,5 +103,17 @@ __lltof:
 	pop	iy
 	pop	af
 	ret
+.L.convert:
+	push	de
+	bit	0, d
+	jr	z, .L.unsigned
+	call	__ltof
+	pop	de
+	ret
+.L.unsigned:
+	call	__ultof
+	pop	de
+	ret
 
-	.extern	__lltof_c
+	.extern	__ltof
+	.extern	__ultof
