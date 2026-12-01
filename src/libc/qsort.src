@@ -41,6 +41,7 @@ _qsort:
 	add	hl, de
 	ld	(ix - 6), hl
 	jr	.L.scan_i
+
 .L.scan_j:
 	ld	hl, (ix - 3)
 	ld	de, (ix - 9)
@@ -52,6 +53,7 @@ _qsort:
 	sbc	hl, de
 	ld	(ix - 9), hl
 	jr	.L.scan_j
+
 .L.scanned:
 	ld	hl, (ix - 6)
 	ld	de, (ix - 9)
@@ -120,6 +122,7 @@ _qsort:
 	ld	hl, (ix - 9)
 	ld	(ix + 9), hl
 	jr	.L.next
+
 .L.sort_right:
 	ld	hl, (ix + 6)
 	ld	de, (ix - 9)
@@ -147,6 +150,7 @@ _qsort:
 	ld	(ix + 6), hl
 	ld	(ix + 9), de
 	jp	.L.partition
+
 .L.done:
 	ld	sp, ix
 	pop	ix

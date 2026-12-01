@@ -98,6 +98,7 @@ _free:
 	jr	nc, .L.found
 	ld	ix, (ix)
 	jr	.L.find
+
 .L.found:
 	ld	de, (ix)
 	ld	bc, (iy + 3)
@@ -116,6 +117,7 @@ _free:
 	add	hl, bc
 	ld	(iy + 3), hl
 	jr	.L.merge_prev
+
 .L.link_next:
 	ld	(iy), de
 .L.merge_prev:
