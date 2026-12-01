@@ -1,29 +1,303 @@
 	.assume	adl=1
 
+	.include	"fenv.inc"
+
 	.section	.text
 
 	.global	__ddiv
 	.type	__ddiv, @function
 
-; long double __ddiv_c(long double const *__restrict y, long double x)
 __ddiv:
 	push	iy
 	push	af
-
-	push	bc
-	push	de
+	push	ix
+	ld	ix, 0
+	add	ix, sp
+	lea	iy, ix - 37
+	ld	sp, iy
+	ld	(ix - 8), hl
+	ld	(ix - 5), de
+	ld	(ix - 2), c
+	ld	(ix - 1), b
+	lea	hl, ix - 8
+	lea	de, ix - 15
+	call	.L.unpack
+	ld	(ix - 25), hl
+	lea	hl, ix + 12
+	lea	de, ix - 22
+	call	.L.unpack
+	ld	(ix - 28), hl
+	dec	hl
+	ld	de, -$7FE
+	add	hl, de
+	jp	c, .L.special
+	ld	hl, (ix - 25)
+	dec	hl
+	add	hl, de
+	jp	c, .L.special
+.L.normal:
+	set	4, (ix - 9)
+	set	4, (ix - 16)
+	ld	hl, $010100
+	ld	(ix - 37), hl
+	inc	l
+	ld	(ix - 34), hl
+	ld	hl, $000201
+	ld	(ix - 31), hl
+	ld	hl, (ix - 25)
+	ld	de, (ix - 28)
+	or	a, a
+	sbc	hl, de
+	ld	de, $3FE
+	add	hl, de
+	ld	(ix - 25), hl
+	ld	hl, (ix - 15)
+	ld	de, (ix - 12)
+	ld	a, (ix - 9)
+	or	a, a
+	call	.L.sub
+	call	.L.add
+	jr	nc, .L.start
+	add	hl, hl
+	ex	de, hl
+	adc	hl, hl
+	ex	de, hl
+	adc	a, a
+	ld	bc, (ix - 25)
+	dec	bc
+	ld	(ix - 25), bc
+.L.start:
+	lea	iy, ix - 30
+.L.loop:
+	bit	7, a
+	jr	nz, .L.plus
+	ld	bc, (ix - 22)
+	sbc	hl, bc
+	ex	de, hl
+	ld	bc, (ix - 19)
+	sbc	hl, bc
+	ex	de, hl
+	sbc	a, (ix - 16)
+	jr	.L.bit
+.L.plus:
+	ld	bc, (ix - 22)
+	add	hl, bc
+	ex	de, hl
+	ld	bc, (ix - 19)
+	adc	hl, bc
+	ex	de, hl
+	adc	a, (ix - 16)
+.L.bit:
+	add	hl, hl
+	ex	de, hl
+	adc	hl, hl
+	ex	de, hl
+	adc	a, a
+	ccf
+	rl	(iy + 0)
+	jr	nc, .L.loop
+	dec	iy
+	or	a, a
+	bit	0, (iy + 0)
+	jr	nz, .L.loop
+	bit	7, a
+	jr	z, .L.rem
+	call	.L.add
+	call	.L.add
+.L.rem:
+	or	a, a
+	jr	nz, .L.sticky
+	ld	bc, 0
+	sbc	hl, bc
+	jr	nz, .L.sticky
+	ex	de, hl
+	sbc	hl, bc
+	jr	z, .L.pack
+.L.sticky:
+	inc	(ix - 37)
+.L.pack:
+	ld	hl, (ix - 25)
 	push	hl
-	ld	hl, 18
-	add	hl, sp
+	call	.L.sign
+	rlca
+	ld	l, a
 	push	hl
-	call	___ddiv_c
-	pop	af
-	pop	af
-	pop	af
-	pop	af
-
+	call	_softfloat_roundPackToF64
+.L.done:
+	ld	sp, ix
+	pop	ix
 	pop	af
 	pop	iy
 	ret
 
-	.extern	___ddiv_c
+.L.special:
+	ld	hl, (ix - 25)
+	ld	de, $7FF
+	or	a, a
+	sbc	hl, de
+	jr	nz, .L.finite_a
+	lea	hl, ix - 15
+	call	.L.iszero
+	jr	nz, .L.nan
+	ld	hl, (ix - 28)
+	or	a, a
+	sbc	hl, de
+	jr	nz, .L.infinity
+	lea	hl, ix - 22
+	call	.L.iszero
+	jr	nz, .L.nan
+.L.invalid:
+	ld	hl, ___fe_cur_env
+	set	FE_INVALID_BIT, (hl)
+	ld	bc, $FFF8
+	jr	.L.zero_low
+.L.finite_a:
+	ld	hl, (ix - 28)
+	or	a, a
+	sbc	hl, de
+	jr	nz, .L.finite
+	lea	hl, ix - 22
+	call	.L.iszero
+	jr	nz, .L.nan
+.L.zero:
+	call	.L.sign
+	ld	b, a
+	ld	c, 0
+.L.zero_low:
+	or	a, a
+	sbc	hl, hl
+	ex	de, hl
+	sbc	hl, hl
+	jr	.L.done
+.L.nan:
+	ld	hl, (ix + 18)
+	push	hl
+	ld	hl, (ix + 15)
+	push	hl
+	ld	hl, (ix + 12)
+	push	hl
+	ld	hl, (ix - 2)
+	push	hl
+	ld	hl, (ix - 5)
+	push	hl
+	ld	hl, (ix - 8)
+	push	hl
+	call	_softfloat_propagateNaNF64UI
+	jr	.L.done
+.L.finite:
+	ld	hl, (ix - 28)
+	ld	a, l
+	or	a, h
+	jr	nz, .L.check_a
+	lea	hl, ix - 22
+	call	.L.iszero
+	jr	nz, .L.norm_b
+	ld	hl, (ix - 25)
+	ld	a, l
+	or	a, h
+	jr	nz, .L.div_zero
+	lea	hl, ix - 15
+	call	.L.iszero
+	jr	z, .L.invalid
+.L.div_zero:
+	ld	hl, ___fe_cur_env
+	set	FE_DIVBYZERO_BIT, (hl)
+.L.infinity:
+	call	.L.sign
+	or	a, $7F
+	ld	b, a
+	ld	c, $F0
+	jr	.L.zero_low
+.L.norm_b:
+	lea	iy, ix - 22
+	call	.L.norm
+	ld	(ix - 28), hl
+.L.check_a:
+	ld	hl, (ix - 25)
+	ld	a, l
+	or	a, h
+	jp	nz, .L.normal
+	lea	hl, ix - 15
+	call	.L.iszero
+	jr	z, .L.zero
+	lea	iy, ix - 15
+	call	.L.norm
+	ld	(ix - 25), hl
+	jp	.L.normal
+
+.L.unpack:
+	ld	bc, 6
+	ldir
+	ld	a, (hl)
+	and	a, $0F
+	ld	(de), a
+	ld	c, (hl)
+	inc	hl
+	ld	a, (hl)
+	and	a, $7F
+	ld	hl, 0
+	ld	h, a
+	ld	l, c
+	srl	h
+	rr	l
+	srl	h
+	rr	l
+	srl	h
+	rr	l
+	srl	h
+	rr	l
+	ret
+
+.L.iszero:
+	ld	b, 7
+	xor	a, a
+.L.iszero_loop:
+	or	a, (hl)
+	inc	hl
+	djnz	.L.iszero_loop
+	ret
+
+.L.norm:
+	ld	hl, 1
+.L.norm_loop:
+	sla	(iy + 0)
+	rl	(iy + 1)
+	rl	(iy + 2)
+	rl	(iy + 3)
+	rl	(iy + 4)
+	rl	(iy + 5)
+	rl	(iy + 6)
+	dec	hl
+	bit	4, (iy + 6)
+	jr	z, .L.norm_loop
+	ret
+
+.L.sub:
+	ld	bc, (ix - 22)
+	sbc	hl, bc
+	ex	de, hl
+	ld	bc, (ix - 19)
+	sbc	hl, bc
+	ex	de, hl
+	sbc	a, (ix - 16)
+	ret
+
+.L.add:
+	ld	bc, (ix - 22)
+	add	hl, bc
+	ex	de, hl
+	ld	bc, (ix - 19)
+	adc	hl, bc
+	ex	de, hl
+	adc	a, (ix - 16)
+	ret
+
+.L.sign:
+	ld	a, (ix - 1)
+	xor	a, (ix + 19)
+	and	a, $80
+	ret
+
+	.extern	_softfloat_roundPackToF64
+	.extern	_softfloat_propagateNaNF64UI
+	.extern	___fe_cur_env
