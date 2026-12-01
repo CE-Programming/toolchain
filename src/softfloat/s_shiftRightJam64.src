@@ -36,9 +36,11 @@ _softfloat_shiftRightJam64:
 	ld	(iy + 9), a
 	ld	(iy + 10), 0
 	jr	.L.byte
+
 .L.bits:
 	inc	b
 	jr	.L.next
+
 .L.bit:
 	srl	(iy + 10)
 	rr	(iy + 9)
@@ -65,6 +67,7 @@ _softfloat_shiftRightJam64:
 .L.zero:
 	call	.L.or
 	jr	.L.jam
+
 .L.all:
 	call	.L.or
 	cp	a, 1

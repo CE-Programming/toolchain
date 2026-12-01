@@ -151,6 +151,7 @@ __ddiv:
 	set	FE_INVALID_BIT, (hl)
 	ld	bc, $FFF8
 	jr	.L.zero_low
+
 .L.finite_a:
 	ld	hl, (ix - 28)
 	or	a, a
@@ -169,6 +170,7 @@ __ddiv:
 	ex	de, hl
 	sbc	hl, hl
 	jr	.L.done
+
 .L.nan:
 	ld	hl, (ix + 18)
 	push	hl
@@ -184,6 +186,7 @@ __ddiv:
 	push	hl
 	call	_softfloat_propagateNaNF64UI
 	jr	.L.done
+
 .L.finite:
 	ld	hl, (ix - 28)
 	ld	a, l
@@ -208,6 +211,7 @@ __ddiv:
 	ld	b, a
 	ld	c, $F0
 	jr	.L.zero_low
+
 .L.norm_b:
 	lea	iy, ix - 22
 	call	.L.norm

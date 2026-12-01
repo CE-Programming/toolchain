@@ -52,6 +52,7 @@ _sqrtl:
 	ex	de, hl
 	sbc	hl, hl
 	jr	.L.done
+
 .L.nan:
 	or	a, a
 	sbc	hl, hl
@@ -66,6 +67,7 @@ _sqrtl:
 	push	hl
 	call	_softfloat_propagateNaNF64UI
 	jr	.L.done
+
 .L.ret_a:
 	ld	hl, (ix + 6)
 	ld	de, (ix + 9)
@@ -84,6 +86,7 @@ _sqrtl:
 	call	.L.iszero
 	jr	z, .L.ret_a
 	jr	.L.invalid
+
 .L.positive:
 	ld	a, l
 	or	a, h
@@ -170,6 +173,7 @@ _sqrtl:
 	adc	a, (ix - 15)
 	res	0, (ix - 21)
 	jr	.L.update
+
 .L.one:
 	res	0, (ix - 21)
 	set	1, (ix - 21)
@@ -193,6 +197,7 @@ _sqrtl:
 	jr	nz, .L.iter
 	dec	iy
 	jr	.L.iter
+
 .L.finish:
 	ld	bc, 0
 	or	a, a

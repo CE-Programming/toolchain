@@ -41,6 +41,7 @@ __drem:
 	call	.L.iszero
 	jr	nz, .L.nan
 	jr	.L.invalid
+
 .L.b_max:
 	ld	hl, (ix - 25)
 	or	a, a
@@ -61,6 +62,7 @@ __drem:
 	ex	de, hl
 	sbc	hl, hl
 	jp	.L.done
+
 .L.b_inf:
 	lea	hl, ix - 22
 	call	.L.iszero

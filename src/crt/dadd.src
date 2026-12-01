@@ -145,6 +145,7 @@ __daddsub_common:
 .L.jam_bits:
 	inc	c
 	jr	.L.jam_next
+
 .L.jam_bit:
 	srl	(ix - 17)
 	rr	(ix - 18)
@@ -161,6 +162,7 @@ __daddsub_common:
 	dec	c
 	jr	nz, .L.jam_bit
 	jr	.L.jam_sticky
+
 .L.jam_all:
 	lea	hl, ix - 24
 	ld	b, 8
@@ -193,6 +195,7 @@ __daddsub_common:
 	ld	a, (ix - 9)
 	adc	a, (ix - 17)
 	jr	.L.combined
+
 .L.subtract:
 	or	a, a
 	sbc	hl, bc
@@ -233,6 +236,7 @@ __daddsub_common:
 	ld	de, -8
 	add	hl, de
 	jr	.L.bytes
+
 .L.bits:
 	push	hl
 	ld	hl, (ix - 41)
@@ -252,6 +256,7 @@ __daddsub_common:
 	dec	hl
 	ex	(sp), hl
 	jr	.L.bit_loop
+
 .L.bits_done:
 	ld	(ix - 41), hl
 	ld	(ix - 38), de
@@ -314,11 +319,13 @@ __daddsub_common:
 	ld	b, a
 	ld	c, $F0
 	jr	.L.zero_low
+
 .L.invalid:
 	ld	hl, ___fe_cur_env
 	set	FE_INVALID_BIT, (hl)
 	ld	bc, $FFF8
 	jr	.L.zero_low
+
 .L.nan:
 	ld	hl, (ix + 18)
 	push	hl

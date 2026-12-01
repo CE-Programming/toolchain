@@ -124,6 +124,7 @@ _softfloat_roundPackToF64:
 	jr	nz, .L.noinc
 	inc	hl
 	jr	.L.incloop
+
 .L.noinc:
 	ld	a, (iy + 16)
 	or	a, a

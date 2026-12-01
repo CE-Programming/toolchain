@@ -20,24 +20,30 @@
 _floorl:
 	ld	a, 2
 	jr	.L.no_exact
+
 _ceill:
 	ld	a, 3
 	jr	.L.no_exact
+
 _roundl:
 	ld	a, 4
 	jr	.L.no_exact
+
 _roundevenl:
 	xor	a, a
 	jr	.L.no_exact
+
 _rintl:
 	ld	c, 1
 	jr	.L.env
+
 _nearbyintl:
 	ld	c, 0
 .L.env:
 	ld	a, (___fe_cur_env)
 	and	a, 3
 	jr	.L.start
+
 .L.no_exact:
 	ld	c, 0
 .L.start:
@@ -102,6 +108,7 @@ _nearbyintl:
 	or	a, (hl)
 	ld	(hl), 0
 	jr	.L.clear
+
 .L.cleared:
 	pop	de
 	pop	hl
@@ -111,6 +118,7 @@ _nearbyintl:
 	jr	nz, .L.inexact
 	pop	af
 	jr	.L.load
+
 .L.inexact:
 	bit	0, c
 	jr	z, .L.no_flag
@@ -131,6 +139,7 @@ _nearbyintl:
 	or	a, c
 	jr	z, .L.load
 	jr	.L.add
+
 .L.not_even:
 	cp	a, 4
 	jr	z, .L.half
@@ -140,11 +149,13 @@ _nearbyintl:
 	xor	a, (iy + 10)
 	jp	p, .L.load
 	jr	.L.add
+
 .L.half:
 	ld	a, d
 	or	a, a
 	jr	z, .L.load
 	jr	.L.add
+
 .L.add_loop:
 	inc	hl
 	ld	e, 1
@@ -218,10 +229,12 @@ _nearbyintl:
 	call	.L.frac
 	jr	z, .L.small_zero
 	jr	.L.small_one
+
 .L.small_min:
 	bit	7, c
 	jr	z, .L.small_zero
 	jr	.L.small_one
+
 .L.small_max:
 	bit	7, c
 	jr	nz, .L.small_zero
@@ -231,6 +244,7 @@ _nearbyintl:
 	ld	b, a
 	ld	c, $F0
 	jr	.L.small_ret
+
 .L.small_zero:
 	ld	b, c
 	ld	c, 0
@@ -274,6 +288,7 @@ _nearbyintl:
 	ld	a, 1
 	inc	e
 	jr	.L.bitptr_next
+
 .L.bitptr_loop:
 	add	a, a
 .L.bitptr_next:
