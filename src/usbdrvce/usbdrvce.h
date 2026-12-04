@@ -1211,7 +1211,17 @@ usb_ScheduleTransfer(usb_endpoint_t endpoint, void *buffer, size_t length,
  */
 #define usb_ScheduleInterruptTransfer usb_ScheduleTransfer
 /**
- * Macro duplicate of the usb_ScheduleTransfer() function with the same arguments.
+ * Schedules an isochronous transfer using usb_ScheduleTransfer().
+ * @note Host support is experimental and disabled in the default build.
+ * The experimental OUT path schedules one packet per request, on one
+ * full-speed root-port endpoint with interval 1 and a 256-entry frame list.
+ * The buffer must remain valid in RAM and fit within one 4 KiB DMA page.
+ * Service events frequently; use usb_HandleEvents() or usb_PollTransfers().
+ * ISO callbacks may schedule another packet, but must not recursively
+ * dispatch events, reset the device or change its configuration.
+ * USB_IGNORE cannot retry an expired isochronous frame.
+ * After a scheduling timeout, stop submitting transfers and clean up.
+ * The experimental driver is for emulator review only.
  * @see usb_ScheduleTransfer()
  */
 #define usb_ScheduleIsochronousTransfer usb_ScheduleTransfer
