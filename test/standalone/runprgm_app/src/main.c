@@ -1,10 +1,12 @@
 #include <stdint.h>
+#include <sys/power.h>
 #include <ti/error.h>
 #include <ti/flags.h>
 #include <ti/getcsc.h>
 #include <ti/screen.h>
 #include <ti/vars.h>
 
+#define APD_ENABLED (1u << 2)
 #define APP_SCRATCH ((volatile uint8_t *)0xD1787C)
 
 static volatile int initialized = 42;
@@ -40,17 +42,18 @@ static void dirty_app_state(void)
 static int after_c(void *data, int retval)
 {
     (void)data;
-    if (!check_startup() || retval != 206 || os_AsmPrgmSize != 0) {
+    if (!check_startup() || (os_ApdFlags & APD_ENABLED) || retval != 206 || os_AsmPrgmSize != 0) {
         return 1;
     }
     os_PutStrFull("C callback OK");
     while (!os_GetCSC());
+    os_EnableAPD();
     return os_RunPrgm("PRGM2", NULL, 0, NULL);
 }
 
 static int after_basic(void *data, int retval)
 {
-    if (!check_startup() || retval != OS_E_ARGUMENT) {
+    if (!check_startup() || !(os_ApdFlags & APD_ENABLED) || retval != OS_E_ARGUMENT) {
         return 1;
     }
     for (size_t i = 0; i < sizeof message; ++i) {
@@ -61,6 +64,7 @@ static int after_basic(void *data, int retval)
     os_PutStrFull("BASIC callback OK");
     while (!os_GetCSC());
     dirty_app_state();
+    os_DisableAPD();
     return os_RunPrgm("PRGM2", NULL, 0, after_c);
 }
 
@@ -74,5 +78,6 @@ int main(void)
         message[i] = i;
     }
     dirty_app_state();
+    os_EnableAPD();
     return os_RunPrgm("PRGM1", message, sizeof message, after_basic);
 }
