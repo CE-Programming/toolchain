@@ -1,0 +1,43 @@
+{
+  "transfer_files": [
+    "bin/RUNAPP.8ek",
+    "../../../examples/standalone_examples/runprgm/prgm/PRGM1.8xp",
+    "../../../examples/standalone_examples/runprgm/prgm/PRGM2.8xp"
+  ],
+  "target": { "name": "RUNAPP", "isASM": false },
+  "sequence": [
+    "key|clear",
+    "delay|500",
+    "key|clear",
+    "key|2nd",
+    "key|cos",
+    "key|2",
+    "hashWait|basic",
+    "key|enter",
+    "hashWait|c",
+    "key|enter",
+    "delay|500",
+    "key|1",
+    "hashWait|home"
+  ],
+  "hashes": {
+    "basic": {
+      "description": "BASIC error and copied data after startup",
+      "start": "0xD44B00",
+      "size": 12800,
+      "expected_CRCs": ["D733E6FB"]
+    },
+    "c": {
+      "description": "Chained C return after startup",
+      "start": "0xD44B00",
+      "size": 12800,
+      "expected_CRCs": ["D0256AE4"]
+    },
+    "home": {
+      "description": "Null callback returns to Home",
+      "start": "0xD44B00",
+      "size": 12800,
+      "expected_CRCs": ["A0801D2A"]
+    }
+  }
+}
