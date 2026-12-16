@@ -11,12 +11,20 @@
   "sequence": [
     "action|launch",
     "hashWait|1",
+    "hashWait|apd",
     "key|enter",
     "hashWait|2",
+    "hashWait|apd",
     "key|enter",
     "hashWait|3"
   ],
   "hashes": {
+    "apd": {
+      "description": "APD enabled in the callback (os_ApdFlags = 0x04)",
+      "start": "0xD00088",
+      "size": 1,
+      "expected_CRCs": ["95E7C44E"]
+    },
     "1": {
       "description": "Show Program 1 Run",
       "start": "vram_start",

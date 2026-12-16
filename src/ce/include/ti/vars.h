@@ -502,6 +502,8 @@ typedef int (*os_runprgm_callback_t)(void *data, int retval);
  * the caller. If a callback is supplied, the C runtime starts again after
  * the callee finishes, including static initialization and constructors.
  * The callback runs in place of \p main.
+ * The APD enable bit is saved before exit handlers run and restored
+ * when the callee finishes.
  *
  * Pass any state needed by the callback in \p data. Only the bytes in the
  * supplied buffer are copied. Pointers into the original caller may be

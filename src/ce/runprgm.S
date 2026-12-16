@@ -52,6 +52,8 @@
 	.set	ti.numOP1                   , 0x0
 	.set	ti.newDispF                 , 0x8
 	.set	ti.allowProgTokens          , 0x1
+	.set	ti.apdFlags                 , 0x8
+	.set	ti.apdAble                  , 0x2
 	.set	ti.progExecuting            , 0x1
 	.set	ti.cmdFlags                 , 0xC
 	.set	ti.cmdExec                  , 0x6
@@ -82,6 +84,13 @@ _os_RunPrgm:
 	ld	bc, ___runprgm_reloc_len
 	ldir
 	ld	iy, ti.flags
+	; Save APD before exit handlers can change it. The fresh stub
+	; already clears apdAble on return for a caller with APD disabled.
+	bit	ti.apdAble, (iy + ti.apdFlags)
+	jr	z, .L.apd_saved
+	ld	a, 0xD6			; set 2, (iy + ti.apdFlags)
+	ld	(stub.flags.apdFlags), a
+.L.apd_saved:
 	pop	de
 	pop	hl
 	push	hl
@@ -439,6 +448,8 @@ stub.error_handler:
 	call	nz, ti.DelMem
 	call	ti.PopRealO1
 	call	ti.GetParse
+	res	ti.apdAble, (iy + ti.apdFlags)
+.equ	stub.flags.apdFlags, $-1
 #if HAS_APPLICATION
 	xor	a, a
 	sbc	hl, hl
