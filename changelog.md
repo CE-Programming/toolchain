@@ -2,6 +2,8 @@
 
 ## [Unreleased](https://github.com/CE-Programming/toolchain/compare/v15.0...master)
 
+- Added Flash App callbacks to `os_RunPrgm` for projects built with `APPLICATION = YES`.
+
 # [v15.0](https://github.com/CE-Programming/toolchain/releases/tag/v15.0) (2026-05-01)
 
 This version is now built around LLVM/Clang v19 (instead of v15) and the move from the fasmg-based assembling+linking to a GNU binutils/GAS one, for user programs, making the toolchain more maintainable, more standard, more portable, and **much faster** than before. On top of that foundation, this release expands the runtime and standard library and brings a large round of fixes, optimizations, and automatic tests.

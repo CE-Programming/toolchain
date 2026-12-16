@@ -303,6 +303,9 @@ endif
 
 # add other libs
 LIB_CE = $(call FORWARD_PATH,$(CEDEV_TOOLCHAIN)/lib/ce/libce.a)
+ifeq ($(APPLICATION),YES)
+LIB_CE := $(call FORWARD_PATH,$(CEDEV_TOOLCHAIN)/lib/ce/libce_app.a) $(LIB_CE)
+endif
 LIB_SOFTFLOAT = $(call FORWARD_PATH,$(CEDEV_TOOLCHAIN)/lib/softfloat/libsoftfloat.a)
 
 # include printf

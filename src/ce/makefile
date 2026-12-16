@@ -21,6 +21,7 @@ OBJECTS =
 OBJECTS += $(patsubst %.c,build/%.c.o,$(wildcard *.c))
 OBJECTS += $(patsubst %.cpp,build/%.cpp.o,$(wildcard *.cpp))
 OBJECTS += $(patsubst %.src,build/%.o,$(wildcard *.src))
+OBJECTS += build/runprgm.o
 
 WILDCARD_SRC = $(wildcard *.src)
 WILDCARD_H = $(wildcard include/*.h)
@@ -31,6 +32,7 @@ WILDCARD_CXX_H = $(wildcard include/c++/*)
 WILDCARD_CXX_TI_H = $(wildcard include/ti/c++/*)
 
 LIB_CE = build/libce.a
+LIB_CE_APP = build/libce_app.a
 
 # independent object symbols to allow garbage collection
 BOOT_SYMBOLS := \
@@ -200,11 +202,21 @@ BOOT_OBJS := $(addprefix build/,$(addsuffix .o,$(foreach sym,$(BOOT_SYMBOLS),$(w
 
 .SECONDARY:
 
-all: $(LIB_CE)
+all: $(LIB_CE) $(LIB_CE_APP)
 
 $(LIB_CE): $(OBJECTS) $(BOOT_OBJS)
 	$(Q)$(call MKDIR,build)
 	$(Q)$(EZAR) rcs $@ $^
+
+# Only the caller-specific part of os_RunPrgm differs for Flash Apps.
+$(LIB_CE_APP): build/runprgm_app.o
+	$(Q)$(EZAR) rcs $@ $^
+
+build/runprgm_app.o: RUNPRGM_FLAGS = -DHAS_APPLICATION=1
+build/runprgm.o build/runprgm_app.o: runprgm.S
+	$(Q)$(call MKDIR,build)
+	$(Q)$(EZCC) $(RUNPRGM_FLAGS) -E -P $< -o $(@:.o=.s)
+	$(Q)$(EZAS) $(EZASFLAGS) $(@:.o=.s) -o $@
 
 $(foreach sym,$(BOOT_SYMBOLS),\
     $(eval $(call MAKE_BOOT_SYMBOL,$(sym))))
@@ -241,7 +253,7 @@ install: $(addprefix install-,$(TARGETS))
 	$(Q)$(call COPY,$(foreach file,$(call NATIVEPATH,$(WILDCARD_TI_H)),$(call QUOTE_ARG,$(file))),$(INSTALL_TI_H))
 	$(Q)$(call COPY,$(foreach file,$(call NATIVEPATH,$(WILDCARD_CXX_H)),$(call QUOTE_ARG,$(file))),$(INSTALL_CXX_H))
 	$(Q)$(call COPY,$(foreach file,$(call NATIVEPATH,$(WILDCARD_CXX_TI_H)),$(call QUOTE_ARG,$(file))),$(INSTALL_CXX_TI_H))
-	$(Q)$(call COPY,$(call NATIVEPATH,$(LIB_CE)),$(INSTALL_CE))
+	$(Q)$(call COPY,$(call NATIVEPATH,$(LIB_CE) $(LIB_CE_APP)),$(INSTALL_CE))
 
 clean:
 	$(Q)$(call RMDIR,build)

@@ -62,6 +62,7 @@ __header:
 	.section	.init,"ax",@progbits
 
 #if HAS_APPLICATION
+	.equ	ti.cursorImage, 0xE30800
 	.equ	ti.onSP, 0xD007FA
 	.equ	ti.ResetStacks, 0x02103C
 	.equ	ti.asm_prgm_size, 0xD0118C
@@ -80,6 +81,29 @@ __header:
 __start:
 	ld	iy, ti.flags
 	ld	sp, (ti.onSP)			; reset stacks
+#if HAS_RUN_PRGM
+	ld	hl, 0
+	push	hl				; normal entry selects main
+	jr	.L.app_init
+
+	.global	___app_resume
+___app_resume:
+	; SP points to the copied data. BC is the original callback address
+	; and DE is the change in app base. A null callback exits directly.
+	or	a, a
+	sbc	hl, hl
+	adc	hl, bc
+	jr	z, .L.app_exit
+	add	hl, de				; relocate callback by the app's displacement
+	ld	de, (ti.cursorImage)
+	push	de				; callee result
+	push	hl				; callback
+	; Clear the same scratch range as TI-OS on fresh app entry.
+	ld	hl, 0xD1787C
+	ld	bc, 4096
+	call	ti.MemClear
+.L.app_init:
+#endif
 	call	ti.ResetStacks
 	ld	bc, ___data_len
 	sbc	hl, hl
@@ -90,6 +114,10 @@ __start:
 	ldir
 .L.skip_data_copy:
 	call	___app_start
+#if HAS_RUN_PRGM
+.L.app_exit:
+	ld	sp, (ti.onSP)
+#endif
 	ld	de, (ti.asm_prgm_size)
 	ld	hl, ti.userMem
 	call	ti.DelMem
@@ -116,7 +144,7 @@ __start:
 	ld	iy, ti.flags
 #endif
 
-#if HAS_RUN_PRGM
+#if HAS_RUN_PRGM && !HAS_APPLICATION
 	ld	de, ___prgm_caller
 	call	ti.MovFrOP1			; ti.MovFROP1
 	pop	hl
@@ -335,6 +363,22 @@ ___libload_libs_ret:
 	.extern	__init_array_end
 #endif
 
+#if HAS_APPLICATION && HAS_RUN_PRGM
+	; The saved SP points to the app cleanup return, then the entry
+	; callback, result and copied data. No Flash instructions are patched.
+	ld	ix, (_exit.sp)
+	ld	hl, (ix + 3)
+	add	hl, de
+	or	a, a
+	sbc	hl, de
+	jr	z, .L.app_main
+	ld	de, (ix + 6)
+	push	de
+	pea	ix + 9
+	call	__indcallhl
+	jr	___exithl
+.L.app_main:
+#endif
 #if HAS_MAIN_ARGC_ARGV
 	call	___main_argc_argv
 #else
@@ -485,7 +529,7 @@ _abort:
 	pop	hl				; hl = exit code
 	ret
 
-#if HAS_RUN_PRGM
+#if HAS_RUN_PRGM && !HAS_APPLICATION
 .L.rerun_handler:
 	ld	hl, (_exit.sp)
 	ld	de, 0

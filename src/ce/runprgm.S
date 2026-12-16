@@ -1,5 +1,6 @@
 	.assume	adl=1
 
+	.set	ti.JForceCmd                , 0x020164
 	.set	ti.Mov9b                    , 0x0202FC
 	.set	ti.Mov8b                    , 0x020304
 	.set	ti.Mov9ToOP1                , 0x020320
@@ -18,6 +19,9 @@
 	.set	ti.ParseInp                 , 0x020F00
 	.set	ti.GetParse                 , 0x020F0C
 	.set	ti.SaveParse                , 0x020F10
+	.set	ti.FindApp                  , 0x0210FC
+	.set	ti.SkipAppHeader            , 0x021104
+	.set	ti.FindAppStart             , 0x021108
 	.set	ti.DisableAPD               , 0x021134
 	.set	ti.SetParserHook            , 0x02149C
 	.set	ti.ClrParserHook            , 0x0214A0
@@ -29,6 +33,7 @@
 	.set	ti.tempSP                   , 0xD0053F
 	.set	ti.kbdGetKy                 , 0xD0058D
 	.set	ti.OP1                      , 0xD005F8
+	.set	ti.onSP                     , 0xD007FA
 	.set	ti.errNo                    , 0xD008DF
 	.set	ti.appErr2                  , 0xD025B6
 	.set	ti.parserHookPtr            , 0xD025F9
@@ -36,6 +41,7 @@
 	.set	ti.asm_prgm_size            , 0xD0118C
 	.set	ti.userMem                  , 0xD1A881
 	.set	ti.cursorImage              , 0xE30800
+	.set	ti.kClear                   , 0x09
 	.set	ti.tExtTok                  , 0xEF
 	.set	ti.ProgObj                  , 0x05
 	.set	ti.tAsm84CeCmp              , 0x7B
@@ -56,6 +62,16 @@
 	.set	ti.textScrolled             , 0x2
 	.set	ti.textInverse              , 0x3
 
+#if HAS_APPLICATION
+	.set	ti.ReloadAppEntryVecs       , 0x021DC4
+	.set	ti.kExtApps                 , 0x58
+	.set	ti.AppSetup                 , 0x021148
+	.set	ti.cxCurApp                 , 0xD007E0
+	.set	ti.APIFlg                   , 0x28
+	.set	ti.appRunning               , 4
+	.set	app_name                    , 0xD0082E
+#endif
+
 	.section	.text._os_RunPrgm
 	.global	_os_RunPrgm
 	.type	_os_RunPrgm, @function
@@ -75,7 +91,20 @@ _os_RunPrgm:
 	ld	(de), a
 	inc	de
 	call	ti.Mov8b
+#if HAS_APPLICATION
+	; TI-OS can overwrite OP1 before app entry. Find the caller by
+	; code address and save its name and base for the return stub.
+	ld	hl, _os_RunPrgm
+	call	ti.FindApp
+	jr	nz, .L.found_app
+	ld	hl, -1
+	ret
+.L.found_app:
+	ld	(stub.app_base), hl
+	call	ti.SkipAppHeader
+#else
 	ld	hl, ___prgm_caller
+#endif
 	ld	de, stub.prgm
 	call	ti.Mov9b
 	ld	hl, ___prgm_to_run
@@ -126,6 +155,13 @@ _os_RunPrgm:
 	ld	iy, 3			; exit() doesn't unwind stack so "safe"
 	add	iy, sp
 	ld	hl, (iy + 12)		; callback
+#if HAS_APPLICATION
+	ld	(stub.callback), hl
+	; Reuse the top of the app stack even for chained callbacks. The old
+	; return into Flash must be discarded in case the app moves.
+	ld	bc, (iy + 9)
+	ld	hl, (ti.onSP)
+#else
 	add	hl, de
 	or	a, a
 	sbc	hl, de
@@ -139,6 +175,7 @@ _os_RunPrgm:
 	ld	bc, (iy + 9)
 	ld	(push_stub.data_size), bc
 	ld	hl, (_exit.sp)
+#endif
 	or	a, a
 	sbc	hl, bc			; resets carry
 	push	hl
@@ -168,6 +205,9 @@ _os_RunPrgm:
 .L.done_move:
 	ld	hl, (_exit.sp)
 	ld	(hl), iy		; fake return
+#if HAS_APPLICATION
+	ld	sp, hl			; keep exit handlers below the copied data
+#endif
 	ld	iy, ti.flags
 	or	a, a
 	sbc	hl, hl
@@ -276,9 +316,11 @@ delete_running_prgm:
 push_stub:
 	pop	hl
 	ld	(push_stub.ret), hl
+#if !HAS_APPLICATION
 	ld	hl, stub.prgm
 	call	find_prgm
 	ld	(push_stub.stub_prgm_size), de
+#endif
 	ld	(push_stub.prev_sp), sp
 	ld	hl, -9
 	add	hl, sp
@@ -312,15 +354,19 @@ push_stub:
 	ld	hl, 0
 .equ	push_stub.prev_sp, $-3
 	push	hl
+#if !HAS_APPLICATION
 	ld	hl, 0
 .equ	push_stub.data_size, $-3
 	push	hl
+#endif
 	ld	hl, 0
 .equ	push_stub.stub_prgm, $-3
 	push	hl
+#if !HAS_APPLICATION
 	ld	hl, 0
 .equ	push_stub.stub_prgm_size, $-3
 	push	hl
+#endif
 	call	ti.SaveParse
 	ld	hl, 0
 .equ	push_stub.stub_error_handler, $-3
@@ -371,6 +417,13 @@ stub.error_handler:
 	res	ti.textInverse, (iy + ti.textFlags)
 	res	ti.onInterrupt, (iy + ti.onFlags)
 	res	ti.numOP1, (iy + ti.ParsFlag2)
+#if HAS_APPLICATION
+	; Match the OS app launch flags before restoring the parser hook.
+	call	ti.AppSetup
+	set	ti.appRunning, (iy + ti.APIFlg)
+	set	6, (iy + ti.APIFlg)
+	res	0, (iy + 0x2C)
+#endif
 	call	ti.ClrParserHook
 	ld	hl, 0
 .equ	stub.prev_hook, $-3
@@ -386,6 +439,27 @@ stub.error_handler:
 	call	nz, ti.DelMem
 	call	ti.PopRealO1
 	call	ti.GetParse
+#if HAS_APPLICATION
+	xor	a, a
+	sbc	hl, hl
+	ld	(ti.asm_prgm_size), hl
+	; Reload the OS vectors and app flags. The context ID is separate.
+	call	ti.ReloadAppEntryVecs
+	ld	a, ti.kExtApps
+	ld	(ti.cxCurApp), a
+	pop	hl
+	push	hl
+	; The name already lives in the stack copy of the stub.
+	ld	de, app_name
+	call	ti.Mov8b
+	xor	a, a
+	ld	(app_name + 8), a
+	pop	hl
+	call	ti.FindAppStart
+	jr	nc, .L.found
+	ld	a, ti.kClear		; no safe return address if the app is gone
+	jp	ti.JForceCmd
+#else
 	pop	de			; size of return program -- shouldn't change?
 	push	de
 	call	ti.ErrNotEnoughMem
@@ -403,6 +477,7 @@ stub.error:
 	add	hl, bc
 	ld	sp, hl			; os should delete created program
 	ret
+#endif
 stub.hook_parser:
 	db	0x83			; hook signifier
 	cp	a, 2
@@ -414,6 +489,22 @@ stub.hook_parser:
 stub.chain:
 	jp	0			; xor a, a \ ret if not chaining
 .L.found:
+#if HAS_APPLICATION
+	; Apply the change in app base to both Flash addresses. The CRT
+	; handles a null callback before applying DE to the callback in BC.
+	ld	de, 0
+.equ	stub.app_base, $-3
+	sbc	hl, de			; FindAppStart cleared carry
+	ex	de, hl
+	ld	hl, ___app_resume
+	add	hl, de
+	ld	bc, 0
+.equ	stub.callback, $-3
+	pop	ix			; copied user data
+	di
+	ld	sp, ix
+	jp	(hl)
+#else
 	call	ti.ChkInRam
 	ex	de, hl
 	jr	z, .L.in_ram
@@ -445,6 +536,7 @@ stub.chain:
 	push	hl			; return of -1 should never occur
 	jp	ti.userMem
 	.zero	3			; padding bytes for sp change
+#endif
 stub.prgm:
 	.zero	9
 .equ	stub.len, $-stub
@@ -454,10 +546,12 @@ ___prgm_to_run:
 ___prgm_to_run_size:
 	.d24	0
 
+#if !HAS_APPLICATION
 	.section	.data.___prgm_caller
 	.global	___prgm_caller
 ___prgm_caller:
 	.zero	9
+#endif
 
 	.extern	___exithl
 	.extern	_exit.sp

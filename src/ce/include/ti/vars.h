@@ -498,33 +498,30 @@ tiflags void os_DelRes(void);
 typedef int (*os_runprgm_callback_t)(void *data, int retval);
 
 /**
- * Runs a program that exists on the calculator.
- * Note that this will destroy the currently running program. The function has
- * an optional callback entry point for when a program finishes, which can be
- * used to rebuild the program context. Additional program context information
- * can be safely stored by using the extra \p data argument, which is
- * delivered to the callback entry point.
+ * Runs a program from a program or Flash App. A successful launch exits
+ * the caller. If a callback is supplied, the C runtime starts again after
+ * the callee finishes, including static initialization and constructors.
+ * The callback runs in place of \p main.
+ *
+ * Pass any state needed by the callback in \p data. Only the bytes in the
+ * supplied buffer are copied. Pointers into the original caller may be
+ * invalid when the callback runs.
  *
  * @param[in] prgm Name of program to execute.
  * @param[in] data User data that will be available in the callback function.
  * May be \c NULL.
  * @param[in] size Size of user data (keep this small, it is stored on the stack!)
- * @param[in] callback This callback is used as the entry point to the program
- * rather than \p main when the called program finishes.
- * The argument \p data will contain the \p data argument, and \p
- * retval will contain the error code if a TI-BASIC program, or the exit code if
- * a C program. Other types of programs may have an undefined \p retval. This
- * argument may be left \c NULL if execution should not return to the calling
- * program.
- * A Flash App can launch a program and exit by passing \c NULL for the callback.
+ * @param[in] callback Entry point in the calling program or Flash App.
+ * Its first argument points to the saved copy of \p data. Its second
+ * argument is the TI-BASIC error code or C exit status. Other programs
+ * may leave this value undefined. Pass \c NULL to exit without a callback.
  *
  * @return This function should not return, but if it does, a value < 0 is
  * returned. \c OS_RUN_PRGM_NOT_FOUND (-1) indicates the program could not be
- * found, and \c OS_RUN_PRGM_ERR_MEM (-2) if not enough memory.
+ * found, and \c OS_RUN_PRGM_ERR_MEMORY (-2) if not enough memory.
  *
- * @note The integer return of the callback acts the same as the integer return
- * of the \p main function, and is returned to the parent caller (either the OS
- * or a shell).
+ * @note Returning from the callback has the same effect as returning from
+ * \p main. A Flash App exits to the home screen.
  */
 int os_RunPrgm(const char *prgm, void *data, size_t size, os_runprgm_callback_t callback);
 
