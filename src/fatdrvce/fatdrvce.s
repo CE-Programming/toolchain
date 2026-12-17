@@ -1452,7 +1452,8 @@ fat_Delete.normalfile:
 	ld	h, (ix + 26 + 1)
 	call	util_dealloc_cluster_chain
 	jr	nz, fat_Delete.rw_error
-	ld hl, FAT_SUCCESS
+	xor	a, a			; help to clear hl WHILE clobbering a
+	sbc	hl, hl
 	ret
 fat_Delete.invalidpath:
 	ld	hl, FAT_ERROR_INVALID_PATH
