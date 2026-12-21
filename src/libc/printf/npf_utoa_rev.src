@@ -1,0 +1,68 @@
+	.assume	adl=1
+
+	.section	.text
+
+	.global	_npf_utoa_rev
+	.type	_npf_utoa_rev, @function
+
+_npf_utoa_rev:
+	push	ix
+	ld	iy, 0
+	add	iy, sp
+	ld	(iy + 14), 0
+	ld	c, (iy + 18)
+	ld	e, 0
+.L.digit:
+	ld	d, 0
+	lea	ix, iy + 12
+	xor	a, a
+	ld	b, 3
+.L.chunk:
+	push	bc
+	ld	hl, (ix)
+	ld	b, 24
+	or	a, a
+	jr	nz, .L.bit
+	add	hl, bc
+	or	a, a
+	sbc	hl, bc
+	jr	z, .L.store
+.L.skip:
+	add	hl, hl
+	jr	c, .L.bit_one
+	djnz	.L.skip
+.L.bit:
+	add	hl, hl
+.L.bit_one:
+	rla
+	cp	a, c
+	jr	c, .L.bit_skip
+	sub	a, c
+	inc	l
+	inc	d
+.L.bit_skip:
+	djnz	.L.bit
+.L.store:
+	ld	(ix), hl
+	lea	ix, ix - 3
+	pop	bc
+	djnz	.L.chunk
+	cp	a, 10
+	jr	c, .L.decimal
+	add	a, 'A' - '0' - 10
+	add	a, (iy + 21)
+.L.decimal:
+	add	a, '0'
+	ld	hl, (iy + 15)
+	ld	(hl), a
+	inc	hl
+	ld	(iy + 15), hl
+	inc	e
+	inc	d
+	dec	d
+	jr	nz, .L.digit
+	or	a, a
+	sbc	hl, hl
+	ld	l, e
+	pop	ix
+	ret

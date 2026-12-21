@@ -39,6 +39,10 @@ build/%.c.src: %.c
 	$(Q)$(call MKDIR,build)
 	$(Q)$(EZCC) $(EZCFLAGS) $< -o $@
 
+build/%.o: %.src
+	$(Q)$(call MKDIR,build)
+	$(Q)$(EZAS) $(EZASFLAGS) $< -o $@
+
 clean:
 	$(Q)$(call RMDIR,build)
 
