@@ -1316,6 +1316,17 @@ _ellipse_draw_line:
 
 ;-------------------------------------------------------------------------------
 _Circle:
+; Midpoint circle algorithm, walking one octant from (0, r) while x <= y
+;  F(x, y) = (x + 1)^2 + (y - 1/2)^2 - r^2 is the circle equation evaluated at
+;  the midpoint between the two candidates for the next pixel.
+;  d = F(x, y) - 1/4 is always an integer, and starts at F(0, r) - 1/4 = 1 - r
+;  x += 1 each step, then using the updated x and y:
+;   d <= 0 : y stays the same, d += 2*x + 1
+;   d >  0 : y -= 1,           d += 2*(x - y) + 1
+; Locals:
+;  iy - 3 : x, iy - 6 : y, iy - 9 : d
+;  iy - 12 : xc + dx, iy - 15 : xc - dx
+;  iy - 18 : CurrentBuffer - 16 * lcdWidth
 _Circle.sectors:
 	ld	bc, (iy - 3)
 	ld	de, (iy - 6)
@@ -1395,6 +1406,8 @@ gfx_Circle:
 	sbc	hl, bc	; HL = 1 - BC
 	jr	_Circle.loop
 
+; Plots the four points (xc +/- BC, yc +/- DE). Calling this with (x, y) and
+; (y, x) covers all eight octants.
 _Circle.points:
 	ld	hl, (iy + 3)
 	add	hl, bc
@@ -1411,6 +1424,9 @@ _Circle.points:
 	ld	hl, (iy + 6)
 	or	a, a
 	sbc	hl, de
+; HL = row. The unsigned overflow of HL - lcdHeight rejects row < 0 and
+; row >= lcdHeight at once. This leaves L = row + 16 (mod 256), so
+;  (CurrentBuffer - 16 * lcdWidth) + L * lcdWidth = CurrentBuffer + row * lcdWidth
 _Circle.row:
 	ld	de, -ti.lcdHeight
 	add	hl, de
@@ -1423,6 +1439,7 @@ _Circle.row:
 	ld	bc, (iy - 12)
 	call	_Circle.plot
 	ld	bc, (iy - 15)
+; BC = column, HL = row address. Columns are clipped the same way as rows.
 _Circle.plot:
 	ex	de, hl
 	ld	hl, -ti.lcdWidth
@@ -1436,6 +1453,14 @@ _Circle.plot:
 
 ;-------------------------------------------------------------------------------
 _FillCircle:
+; Midpoint circle algorithm, see _Circle for the formulas
+; Each step fills these rows, where every span is 2 * halfwidth + 1 pixels wide:
+;  rows yc +/- y with halfwidth x
+;  rows yc +/- x with halfwidth y
+; If d <= 0 then y does not change in this step, so the next step draws a wider
+; span over rows yc +/- y. They are skipped unless d > 0 or x >= y (last step).
+; Locals:
+;  ix - 3 : x, ix - 6 : y, ix - 9 : d
 _FillCircle.fillsectors:
 	ld	hl, (ix - 9)
 	dec	hl
@@ -1497,6 +1522,7 @@ _FillCircle.ResetStack:
 	pop	ix
 	ret
 
+; Draws 2 * BC + 1 pixels starting from xc - BC on rows yc + DE and yc - DE
 _FillCircle.spans:
 	push	de
 	push	bc
@@ -1528,6 +1554,7 @@ _FillCircle.spans:
 	pop	bc
 	pop	bc
 	ret
+
 gfx_FillCircle:
 ; Draws an clipped circle
 ; Arguments:
@@ -1554,6 +1581,14 @@ gfx_FillCircle:
 
 ;-------------------------------------------------------------------------------
 _FillCircle_NoClip:
+; Midpoint circle algorithm, see _Circle for the formulas
+; Each step fills these rows, where every span is 2 * halfwidth + 1 pixels wide:
+;  rows yc +/- y with halfwidth x
+;  rows yc +/- x with halfwidth y
+; If d <= 0 then y does not change in this step, so the next step draws a wider
+; span over rows yc +/- y. They are skipped unless d > 0 or x >= y (last step).
+; Locals:
+;  ix - 3 : x, ix - 6 : y, ix - 9 : d
 _FillCircle_NoClip.fillsectors:
 	ld	hl, (ix - 9)
 	dec	hl
@@ -1609,6 +1644,7 @@ _FillCircle_NoClip.ResetStack:
 	pop	ix
 	ret
 
+; Draws 2 * BC + 1 pixels starting from xc - BC on rows yc + DE and yc - DE
 _FillCircle_NoClip.spans:
 	push	de
 	ld	hl, (ix + 6)
@@ -3775,6 +3811,18 @@ gfx_FillTriangle:
 .equ tri_y,             tri_frame_offset - 6
 .equ tri_eb,            tri_frame_offset - 21
 .equ tri_ea,            tri_frame_offset - 36
+; Edge a goes from (x0, y0) to (x1, y1), and then from (x1, y1) to (x2, y2)
+; Edge b goes from (x0, y0) to (x2, y2)
+; Each row is filled between the two edges. The x position of an edge that
+; starts at (xs, ys) with slope dx / dy is:
+;  x(y) = xs + floor((y - ys) * dx / dy)
+; This is stepped without dividing per row, using dx = q * dy + r:
+;  q = floor(dx / dy), r = dx - q * dy, 0 <= r < dy
+;  every row    : x += q, err += r
+;  if err >= 0  : x += 1, err -= dy
+; err starts at -dy, so err >= 0 is the carry out of err + r
+; Edge layout:
+;  +0 : x, +3 : err, +6 : r, +9 : q, +12 : -dy
 _FillTriangle:
 	ld	(_FillTriangle.line0), hl
 	ld	(_FillTriangle.line1), hl
@@ -3846,6 +3894,7 @@ _FillTriangle.sublast:
 	ld	(ix + tri_last), bc
 	jr	_FillTriangle.loop
 
+; y += 1, and advance both edges to the next row
 _FillTriangle.step:
 	ld	hl, (ix + tri_y)
 	inc	hl
@@ -3903,6 +3952,7 @@ _FillTriangle.cmp44:
 	ld	sp, ix
 	jr	_FillTriangle.step
 
+; Finished if last == y2, otherwise switch edge a to (x1, y1) - (x2, y2)
 _FillTriangle.nextpart:
 	ld	hl, (ix + tri_y2)
 	ld	de, (ix + tri_last)
@@ -3924,6 +3974,13 @@ _FillTriangle.finish:
 	pop	ix
 	ret
 
+; Initializes the edge at IY
+; Inputs:
+;  DE : xs
+;  HL : xe
+;  BC : ye
+;  tri_y : ys
+; dx = xe - xs, dy = ye - ys
 _FillTriangle.edge:
 	ld	(iy + 0), de
 	or	a, a
@@ -3940,23 +3997,24 @@ _FillTriangle.edge:
 	push	hl
 	push	bc
 	call	_DivideHLBC
-	ld	(iy + 9), hl
+	ld	(iy + 9), hl		; q = floor(dx / dy)
 	pop	de
 	push	de
-	call	_MultiplyHLDE
+	call	_MultiplyHLDE		; q * dy
 	ex	de, hl
 	pop	bc
 	pop	hl
 	or	a, a
 	sbc	hl, de
-	ld	(iy + 6), hl
+	ld	(iy + 6), hl		; r = dx - q * dy
 	or	a, a
 	sbc	hl, hl
 	sbc	hl, bc
-	ld	(iy + 3), hl
-	ld	(iy + 12), hl
+	ld	(iy + 3), hl		; err = -dy
+	ld	(iy + 12), hl		; -dy
 	ret
 
+; Swaps the points at IY + 0 and IY + 6 unless the first one has the smaller y
 _FillTriangle.sort:
 	ld	hl, (iy + 3)
 	ld	de, (iy + 9)
