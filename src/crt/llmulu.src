@@ -4,144 +4,47 @@
 	.global	__llmulu
 	.type	__llmulu, @function
 
-.if 1
-
 __llmulu:
-; Really slow
-; clobbers SP.S
 	push	ix
 	push	iy
 	push	af
-
-	ld	ix, 0
-	lea	iy, ix - 6
-	add	iy, sp		; cf=1
-
-	push	de
-	push	hl
-	ld	l, c
-	ld	h, b
-	ld.s	sp, hl
-
-	lea	hl, iy + 18
-	ld	b, 8
-.L.push_loop:
-	push	af
-	ld	a, (hl)
-	inc	hl
-	or	a, a		; cf=0
-	djnz	.L.push_loop
-
-	sbc	hl, hl
-	ld	e, l
-	ld	d, h
-
-.L.byte_loop:
-	scf
-	adc	a, a
-
-.L.bit_loop:
-	push	af
-	add	ix, ix
-	adc	hl, hl
-	ex	de, hl
-	adc	hl, hl
-	ex	de, hl
-	pop	af
-
-	jr	nc, .L.add_end
-	ld	bc, (iy)
-	add	ix, bc
-	ld	bc, (iy + 3)
-	adc	hl, bc
-	ex	de, hl
-	adc.s	hl, sp
-	ex	de, hl
-.L.add_end:
-
-	add	a, a
-	jr	nz, .L.bit_loop
-
-	pop	af
-	jr	nc, .L.byte_loop
-
-	ld	b, d
-	ld	c, e
-	ex	de, hl
-	lea	hl, ix + 0
-
-	pop	af
-	pop	af
-	pop	af
-	pop	iy
-	pop	ix
-	ret
-
-.else
-
-__llmulu:
-; Really slow
-; fallback routine that does not clobber SP.S
-	push	ix
-	push	iy
-	push	af
-
-	ld	ix, 0
-	lea	iy, ix - 6
-	add	iy, sp		; cf=1
-
-	push	de
-	push	hl
 	push	bc
+	push	de
+	push	hl
+	ld	ix, 0
+	push	ix
+	push	ix
+	push	ix
+	add	ix, sp
+	ld	a, ixl
+	add	a, 8
 
-	lea	hl, iy + 18
-	ld	b, 8
-.L.push_loop:
-	push	af
-	ld	a, (hl)
+.L.column_loop:
+	ld	iy, (ix)
+	lea	de, ix + 9
+	ld	hl, 30
+	add	hl, sp
+
+.L.product_loop:
+	ld	c, (hl)
 	inc	hl
-	or	a, a		; cf=0
-	djnz	.L.push_loop
-
-	sbc	hl, hl
-	ld	e, l
-	ld	d, h
-
-.L.byte_loop:
-	scf
-	adc	a, a
-
-.L.bit_loop:
-	push	af
-	add	ix, ix
-	adc	hl, hl
 	ex	de, hl
-	adc	hl, hl
+	ld	b, (hl)
+	dec	hl
 	ex	de, hl
-	pop	af
+	mlt	bc
+	add	iy, bc
+	cp	a, e
+	jr	nz, .L.product_loop
 
-	jr	nc, .L.add_end
-	ld	bc, (iy)
-	add	ix, bc
-	ld	bc, (iy + 3)
-	adc	hl, bc
-	ex	de, hl
-	ld	bc, (iy - 3)
-	adc	hl, bc
-	ex	de, hl
-.L.add_end:
+	ld	(ix), iy
+	inc	ix
+	cp	a, ixl
+	jr	nz, .L.column_loop
 
-	add	a, a
-	jr	nz, .L.bit_loop
-
-	pop	af
-	jr	nc, .L.byte_loop
-
-	ld	b, d
-	ld	c, e
-	ex	de, hl
-	lea	hl, ix + 0
-
+	pop	hl
+	pop	de
+	pop	bc
 	pop	af
 	pop	af
 	pop	af
@@ -149,5 +52,3 @@ __llmulu:
 	pop	iy
 	pop	ix
 	ret
-
-.endif
