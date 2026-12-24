@@ -1,0 +1,26 @@
+	.assume	adl=1
+
+	.section	.text
+
+	.global	_fmodl
+	.type	_fmodl, @function
+
+_fmodl:
+	ld	iy, 0
+	add	iy, sp
+	ld	hl, (iy + 18)
+	push	hl
+	ld	hl, (iy + 15)
+	push	hl
+	ld	hl, (iy + 12)
+	push	hl
+	ld	hl, (iy + 3)
+	ld	de, (iy + 6)
+	ld	bc, (iy + 9)
+	call	__drem
+	pop	af
+	pop	af
+	pop	af
+	ret
+
+	.extern	__drem

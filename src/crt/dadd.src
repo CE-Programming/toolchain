@@ -1,29 +1,379 @@
 	.assume	adl=1
 
+	.include	"fenv.inc"
+
 	.section	.text
 
 	.global	__dadd
 	.type	__dadd, @function
+	.global	__daddsub_common
+	.type	__daddsub_common, @function
 
-; long double __dadd_c(long double const *__restrict y, long double x)
 __dadd:
 	push	iy
 	push	af
-
+	xor	a, a
+__daddsub_common:
+	push	ix
+	ld	ix, 0
+	add	ix, sp
+	lea	iy, ix - 41
+	ld	sp, iy
+	ld	(ix - 31), a
+	ld	(ix - 8), hl
+	ld	(ix - 5), de
+	ld	(ix - 2), c
+	ld	(ix - 1), b
+	lea	hl, ix - 8
+	lea	de, ix - 15
+	call	.L.unpack
+	ld	(ix - 27), hl
+	lea	hl, ix + 12
+	lea	de, ix - 23
+	call	.L.unpack
+	ld	(ix - 30), hl
+	xor	a, a
+	ld	(ix - 16), a
+	ld	(ix - 24), a
+	ld	(ix - 41), a
+	ld	a, (ix - 1)
+	ld	(ix - 32), a
+	xor	a, (ix + 19)
+	xor	a, (ix - 31)
+	ld	(ix - 31), a
+	ld	de, $7FF
+	or	a, a
+	sbc	hl, de
+	jp	z, .L.special
+	ld	hl, (ix - 27)
+	or	a, a
+	sbc	hl, de
+	jp	z, .L.special
+	ld	hl, (ix - 27)
+	ld	a, l
+	or	a, h
+	jr	nz, .L.norm_a
+	inc	hl
+	ld	(ix - 27), hl
+	jr	.L.done_a
+.L.norm_a:
+	set	4, (ix - 9)
+.L.done_a:
+	ld	hl, (ix - 30)
+	ld	a, l
+	or	a, h
+	jr	nz, .L.norm_b
+	inc	hl
+	ld	(ix - 30), hl
+	jr	.L.done_b
+.L.norm_b:
+	set	4, (ix - 17)
+.L.done_b:
+	ld	hl, (ix - 27)
+	ld	de, (ix - 30)
+	or	a, a
+	sbc	hl, de
+	jr	c, .L.swap
+	jr	nz, .L.ordered
+	lea	hl, ix - 9
+	lea	de, ix - 17
+	ld	b, 7
+.L.cmp:
+	ld	a, (de)
+	cp	a, (hl)
+	jr	nz, .L.cmp_done
+	dec	hl
+	dec	de
+	djnz	.L.cmp
+	bit	7, (ix - 31)
+	jr	z, .L.ordered
+	ld	bc, 0
+	jp	.L.zero_low
+.L.cmp_done:
+	jr	c, .L.ordered
+.L.swap:
+	ld	hl, (ix - 15)
+	ld	de, (ix - 23)
+	ld	(ix - 15), de
+	ld	(ix - 23), hl
+	ld	hl, (ix - 12)
+	ld	de, (ix - 20)
+	ld	(ix - 12), de
+	ld	(ix - 20), hl
+	ld	a, (ix - 9)
+	ld	c, (ix - 17)
+	ld	(ix - 9), c
+	ld	(ix - 17), a
+	ld	hl, (ix - 27)
+	ld	de, (ix - 30)
+	ld	(ix - 27), de
+	ld	(ix - 30), hl
+	ld	a, (ix - 32)
+	xor	a, (ix - 31)
+	ld	(ix - 32), a
+.L.ordered:
+	ld	hl, (ix - 27)
+	ld	de, (ix - 30)
+	or	a, a
+	sbc	hl, de
+	ld	de, 64
+	sbc	hl, de
+	jr	nc, .L.jam_all
+	add	hl, de
+	ld	a, l
+	and	a, 7
+	ld	c, a
+	xor	a, l
+	rrca
+	rrca
+	rrca
+	or	a, a
+	jr	z, .L.jam_bits
+	ld	b, a
+.L.jam_byte:
+	ld	a, (ix - 24)
+	or	a, (ix - 41)
+	ld	(ix - 41), a
 	push	bc
-	push	de
-	push	hl
-	ld	hl, 18
-	add	hl, sp
-	push	hl
-	call	___dadd_c
-	pop	af
-	pop	af
-	pop	af
-	pop	af
+	lea	hl, ix - 23
+	lea	de, ix - 24
+	ld	bc, 7
+	ldir
+	pop	bc
+	ld	(ix - 17), 0
+	djnz	.L.jam_byte
+.L.jam_bits:
+	inc	c
+	jr	.L.jam_next
 
+.L.jam_bit:
+	srl	(ix - 17)
+	rr	(ix - 18)
+	rr	(ix - 19)
+	rr	(ix - 20)
+	rr	(ix - 21)
+	rr	(ix - 22)
+	rr	(ix - 23)
+	rr	(ix - 24)
+	sbc	a, a
+	or	a, (ix - 41)
+	ld	(ix - 41), a
+.L.jam_next:
+	dec	c
+	jr	nz, .L.jam_bit
+	jr	.L.jam_sticky
+
+.L.jam_all:
+	lea	hl, ix - 24
+	ld	b, 8
+	xor	a, a
+.L.jam_all_loop:
+	or	a, (hl)
+	ld	(hl), 0
+	inc	hl
+	djnz	.L.jam_all_loop
+	ld	(ix - 41), a
+.L.jam_sticky:
+	ld	a, (ix - 41)
+	or	a, a
+	jr	z, .L.combine
+	set	0, (ix - 24)
+.L.combine:
+	ld	hl, (ix - 16)
+	ld	bc, (ix - 24)
+	bit	7, (ix - 31)
+	jr	nz, .L.subtract
+	add	hl, bc
+	ld	(ix - 41), hl
+	ld	hl, (ix - 13)
+	ld	bc, (ix - 21)
+	adc	hl, bc
+	ld	(ix - 38), hl
+	ld	a, (ix - 10)
+	adc	a, (ix - 18)
+	ld	(ix - 35), a
+	ld	a, (ix - 9)
+	adc	a, (ix - 17)
+	jr	.L.combined
+
+.L.subtract:
+	or	a, a
+	sbc	hl, bc
+	ld	(ix - 41), hl
+	ld	hl, (ix - 13)
+	ld	bc, (ix - 21)
+	sbc	hl, bc
+	ld	(ix - 38), hl
+	ld	a, (ix - 10)
+	sbc	a, (ix - 18)
+	ld	(ix - 35), a
+	ld	a, (ix - 9)
+	sbc	a, (ix - 17)
+.L.combined:
+	ld	(ix - 34), a
+	ld	hl, (ix - 27)
+	inc	hl
+.L.bytes:
+	ld	a, (ix - 34)
+	or	a, a
+	jr	nz, .L.bits
+	or	a, (ix - 35)
+	jp	m, .L.bits
+	or	a, (ix - 36)
+	or	a, (ix - 37)
+	or	a, (ix - 38)
+	or	a, (ix - 39)
+	or	a, (ix - 40)
+	or	a, (ix - 41)
+	jr	z, .L.zero
+	push	hl
+	lea	hl, ix - 35
+	lea	de, ix - 34
+	ld	bc, 7
+	lddr
+	ld	(ix - 41), 0
+	pop	hl
+	ld	de, -8
+	add	hl, de
+	jr	.L.bytes
+
+.L.bits:
+	push	hl
+	ld	hl, (ix - 41)
+	ld	de, (ix - 38)
+	ld	c, (ix - 35)
+	ld	b, (ix - 34)
+.L.bit_loop:
+	bit	6, b
+	jr	nz, .L.bits_done
+	add	hl, hl
+	ex	de, hl
+	adc	hl, hl
+	ex	de, hl
+	rl	c
+	rl	b
+	ex	(sp), hl
+	dec	hl
+	ex	(sp), hl
+	jr	.L.bit_loop
+
+.L.bits_done:
+	ld	(ix - 41), hl
+	ld	(ix - 38), de
+	ld	(ix - 35), c
+	ld	(ix - 34), b
+	ld	a, (ix - 32)
+	rlca
+	and	a, 1
+	ld	l, a
+	push	hl
+	call	_softfloat_roundPackToF64
+.L.done:
+	ld	sp, ix
+	pop	ix
 	pop	af
 	pop	iy
 	ret
 
-	.extern	___dadd_c
+.L.zero:
+	ld	a, (ix - 32)
+	and	a, $80
+	ld	b, a
+	ld	c, 0
+.L.zero_low:
+	or	a, a
+	sbc	hl, hl
+	ex	de, hl
+	sbc	hl, hl
+	jr	.L.done
+
+.L.special:
+	ld	hl, (ix - 27)
+	ld	de, $7FF
+	or	a, a
+	sbc	hl, de
+	jr	nz, .L.special_b
+	lea	hl, ix - 15
+	call	.L.iszero
+	jr	nz, .L.nan
+.L.special_b:
+	ld	hl, (ix - 30)
+	or	a, a
+	sbc	hl, de
+	jr	nz, .L.inf
+	lea	hl, ix - 23
+	call	.L.iszero
+	jr	nz, .L.nan
+	bit	7, (ix - 31)
+	jr	z, .L.inf
+	ld	hl, (ix - 27)
+	or	a, a
+	sbc	hl, de
+	jr	z, .L.invalid
+	ld	a, (ix - 32)
+	cpl
+	ld	(ix - 32), a
+.L.inf:
+	ld	a, (ix - 32)
+	or	a, $7F
+	ld	b, a
+	ld	c, $F0
+	jr	.L.zero_low
+
+.L.invalid:
+	ld	hl, ___fe_cur_env
+	set	FE_INVALID_BIT, (hl)
+	ld	bc, $FFF8
+	jr	.L.zero_low
+
+.L.nan:
+	ld	hl, (ix + 18)
+	push	hl
+	ld	hl, (ix + 15)
+	push	hl
+	ld	hl, (ix + 12)
+	push	hl
+	ld	hl, (ix - 2)
+	push	hl
+	ld	hl, (ix - 5)
+	push	hl
+	ld	hl, (ix - 8)
+	push	hl
+	call	_softfloat_propagateNaNF64UI
+	jp	.L.done
+
+.L.unpack:
+	ld	bc, 6
+	ldir
+	ld	a, (hl)
+	and	a, $0F
+	ld	(de), a
+	ld	c, (hl)
+	inc	hl
+	ld	a, (hl)
+	and	a, $7F
+	ld	hl, 0
+	ld	h, a
+	ld	l, c
+	srl	h
+	rr	l
+	srl	h
+	rr	l
+	srl	h
+	rr	l
+	srl	h
+	rr	l
+	ret
+
+.L.iszero:
+	ld	b, 7
+	xor	a, a
+.L.iszero_loop:
+	or	a, (hl)
+	inc	hl
+	djnz	.L.iszero_loop
+	ret
+
+	.extern	_softfloat_roundPackToF64
+	.extern	_softfloat_propagateNaNF64UI
+	.extern	___fe_cur_env

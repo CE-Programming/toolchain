@@ -24,6 +24,8 @@ OBJECTS += $(patsubst %.src,build/%.o,$(wildcard *.src))
 EZCFLAGS += -Iinclude
 EZCFLAGS += -Wno-implicit-int-conversion
 
+EZASFLAGS += -I$(call NATIVEPATH,$(CURDIR)/../libc)
+
 WILDCARD_H := $(wildcard include/*.h)
 
 LIB_SOFTFLOAT := build/libsoftfloat.a
