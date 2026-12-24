@@ -10,6 +10,8 @@
 static volatile int initialized = 42;
 static volatile int constructed;
 static uint8_t message[64];
+/* Exercise an aligned BSS larger than the TI-OS startup copy area (#833). */
+static _Alignas(2) volatile uint8_t large_bss[8193];
 
 __attribute__((constructor))
 static void init(void)
@@ -26,6 +28,7 @@ static void fini(void)
 static int check_startup(void)
 {
     return initialized == 42 && constructed == 1 &&
+           large_bss[sizeof large_bss - 1] == 0 &&
            os_TestFlag(API1, APPRUNNING) && !os_TestFlag(API4, FULLSCRNDRAW) &&
            APP_SCRATCH[0] == 0 && APP_SCRATCH[4095] == 0;
 }
@@ -33,6 +36,7 @@ static int check_startup(void)
 static void dirty_app_state(void)
 {
     os_SetFlag(API4, FULLSCRNDRAW);
+    large_bss[sizeof large_bss - 1] = 0xAA;
     APP_SCRATCH[0] = 0x55;
     APP_SCRATCH[4095] = 0xAA;
 }

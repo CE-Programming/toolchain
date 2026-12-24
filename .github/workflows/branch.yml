@@ -133,6 +133,9 @@ jobs:
         run: make -j4 -C ${{env.CEDEV_TEST}} COMPRESSED=${{matrix.compressed}} V=1 gfx
       - name: Build Tests
         run: make -j4 -C ${{env.CEDEV_TEST}} COMPRESSED=${{matrix.compressed}} V=1
+      - name: Check Flash App layouts
+        if: matrix.compressed == 'NO'
+        run: make -j4 -C ${{env.CEDEV_TEST}}/standalone/runprgm_app test-layout
 
       - name: Upload Test Build Artifacts
         uses: actions/upload-artifact@v7

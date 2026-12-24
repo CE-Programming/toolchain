@@ -81,6 +81,8 @@ SECTIONS
     } >bss AT>prgm :init_data
     ___data_len = ___data_vma_end - ___data_vma;
 
+    /* The CRT clears BSS. Keep it out of the Flash image even when it
+       immediately follows .data, since Convbin includes PT_LOAD p_memsz. */
     .bss (NOLOAD) :
     {
         ___bss_low = .;
@@ -88,7 +90,7 @@ SECTIONS
         *(.bss .bss.* .gnu.linkonce.b.*)
         *(COMMON)
         ___bss_high = .;
-    } >bss :init_data
+    } >bss :NONE
     ___bss_len = ___bss_high - ___bss_low;
 
     ASSERT(. <= BSSHEAP_HIGH, "Error: BSS exceed BSSHEAP_HIGH limit")
