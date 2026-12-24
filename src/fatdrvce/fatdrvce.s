@@ -1097,7 +1097,7 @@ fat_ReadFile:
 ;  sp + 6 : Number of blocks to read
 ;  sp + 9 : Buffer to read into
 ; Returns:
-;  FAT_SUCCESS on success
+;  Number of blocks read, should equal sp + 3 if success
 	ld	hl, util_read_fat_multiple_blocks
 	ld	(util_fat_read_write.block_func), hl
 	jp	util_fat_read_write
@@ -1110,7 +1110,7 @@ fat_WriteFile:
 ;  sp + 6 : Number of blocks to write
 ;  sp + 9 : Buffer to write
 ; Returns:
-;  FAT_SUCCESS on success
+;  Number of blocks read, should equal sp + 3 if success
 	ld	hl, util_write_fat_multiple_blocks
 	ld	(util_fat_read_write.block_func), hl
 	jp	util_fat_read_write
@@ -1452,6 +1452,8 @@ fat_Delete.normalfile:
 	ld	h, (ix + 26 + 1)
 	call	util_dealloc_cluster_chain
 	jr	nz, fat_Delete.rw_error
+	xor	a, a			; help to clear hl WHILE clobbering a
+	sbc	hl, hl
 	ret
 fat_Delete.invalidpath:
 	ld	hl, FAT_ERROR_INVALID_PATH
