@@ -234,6 +234,7 @@ _os_RunPrgm:
 launch_asm_prgm:
 	call	delete_running_prgm
 	call	setup_prgm_state
+	call	ti.DisableAPD
 	call	push_stub
 	ld	de, (___prgm_to_run_size)
 	ld	hl, ti.userMem
@@ -266,6 +267,9 @@ launch_basic_prgm:
 	ld	(push_stub.skip_save), a
 	ld	(stub.skip_restore), a
 	call	push_stub
+	; 2nd+Quit from Input or Prompt goes straight to Home, bypassing
+	; the stub that restores the caller's APD setting.
+	set	ti.apdAble, (iy + ti.apdFlags)
 	ld	hl, ___prgm_to_run
 	set	ti.allowProgTokens, (iy + ti.newDispF)
 	set	ti.cmdExec, (iy + ti.cmdFlags)
@@ -299,7 +303,7 @@ setup_prgm_state:
 	ld	a, 0xB6			; res
 .L.setCmdExec:
 	ld	(stub.flags.cmdFlags), a
-	jp	ti.DisableAPD
+	ret
 
 delete_running_prgm:
 	ld	iy, ti.flags

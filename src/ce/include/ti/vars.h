@@ -503,7 +503,9 @@ typedef int (*os_runprgm_callback_t)(void *data, int retval);
  * the callee finishes, including static initialization and constructors.
  * The callback runs in place of \p main.
  * The APD enable bit is saved before exit handlers run and restored
- * when the callee finishes.
+ * on return, including a TI-BASIC error. APD is enabled while TI-BASIC
+ * runs. Quitting an input prompt with 2nd+Quit returns directly to Home
+ * with APD enabled and skips the callback.
  *
  * TI-BASIC runs with its own parser stacks. The OS handles \c Stop
  * as a normal end of execution (status zero). An existing parser hook
