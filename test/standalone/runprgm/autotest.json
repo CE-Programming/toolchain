@@ -11,7 +11,7 @@
   ],
   "hashes": {
     "callback": {
-      "description": "Stop alone and after Input returns zero with APD restored and no parser hook",
+      "description": "Stop and Input restore APD, both parser stacks and a live temporary without installing a hook",
       "start": "vram_start",
       "size": "vram_16_size",
       "expected_CRCs": ["38E2AD5A"]

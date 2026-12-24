@@ -7,8 +7,11 @@
 	.set	ti.MovFROP1                 , 0x02032C
 	.set	ti.MemChk                   , 0x0204FC
 	.set	ti.ChkFindSym               , 0x02050C
+	.set	ti.FindSym                  , 0x020510
 	.set	ti.InsertMem                , 0x020514
 	.set	ti.EnoughMem                , 0x02051C
+	.set	ti.CreateTStrng             , 0x020550
+	.set	ti.DelVar                   , 0x020588
 	.set	ti.DelMem                   , 0x020590
 	.set	ti.PopRealO1                , 0x0205DC
 	.set	ti.ErrNotEnoughMem          , 0x02072C
@@ -39,10 +42,11 @@
 	.set	ti.FPS                      , 0xD0258D
 	.set	ti.OPBase                   , 0xD02590
 	.set	ti.OPS                      , 0xD02593
+	.set	ti.pTempCnt                 , 0xD02596
+	.set	ti.cleanTmp                 , 0xD02598
 	.set	ti.parserHookPtr            , 0xD025F9
 	.set	ti.pixelShadow              , 0xD031F6
 	.set	ti.asm_prgm_size            , 0xD0118C
-	.set	ti.stackBot                 , 0xD1987E
 	.set	ti.userMem                  , 0xD1A881
 	.set	ti.cursorImage              , 0xE30800
 	.set	ti.kClear                   , 0x09
@@ -51,6 +55,7 @@
 	.set	ti.tAsm84CeCmp              , 0x7B
 	.set	ti.tAsm84CePrgm             , 0x7A
 	.set	ti.hookflags4               , 0x36
+	.set	ti.tempName                 , 0x24
 	.set	ti.parserHookActive         , 0x1
 	.set	ti.ParsFlag2                , 0x7
 	.set	ti.numOP1                   , 0x0
@@ -139,6 +144,30 @@ _os_RunPrgm:
 	;jr	.L.run_basic_prgm
 
 .L.run_basic_prgm:
+	; The string and its length word must fit in 16 bits.
+	; SaveParse pushes another 12 bytes onto the parser stacks.
+	; MemChk returns OPS - FPS + 1. Subtract that free space
+	; from the whole area to get the combined stack usage.
+	call	ti.MemChk
+	push	hl
+	ld	de, (ti.FPSbase)
+	add	hl, de
+	ex	de, hl
+	ld	hl, (ti.OPBase)
+	inc	hl
+	or	a, a
+	sbc	hl, de
+	ld	de, 65533 - 12 + 1
+	sbc	hl, de
+	pop	hl
+	jr	nc, .L.no_mem
+	; Check room for SaveParse, a length word and a VAT entry.
+	ld	de, (ti.asm_prgm_size)
+	add	hl, de
+	ld	de, 12 + 2 + 9
+	or	a, a
+	sbc	hl, de
+	jr	c, .L.no_mem
 	call	.L.push_user_data
 	jp	launch_basic_prgm
 
@@ -157,8 +186,8 @@ _os_RunPrgm:
 	jr	c, .L.enough_mem
 	call	ti.EnoughMem
 	jr	nc, .L.enough_mem
-	sbc	hl, hl
-	dec	hl
+.L.no_mem:
+	ld	hl, -2
 	ret
 .L.enough_mem:
 	call	.L.push_user_data
@@ -364,23 +393,67 @@ push_stub:
 	call	ti.SaveParse
 	jr	.L.saved
 .equ	push_stub.skip_save, $-1
-	; Stop unwinds to the outermost ParseInp. Give BASIC its own
-	; parser stacks so that Stop returns here, even from a subprogram.
-	; SaveParse above guarantees both byte counts are nonzero.
+	; Stop unwinds to the outermost ParseInp. Give BASIC empty stacks
+	; and keep the caller's frames in a TI-OS temporary string. Home
+	; reclaims it on Quit even though the return stub never runs.
+
+	; TI-OS uses MB = $D0 for the 16-bit counters and temporary numbers.
+	ld.sis	hl, (ti.cleanTmp & 0xFFFF)
+	push	hl
+	ld.sis	hl, (ti.pTempCnt & 0xFFFF)
+	push	hl
+
+	; CreateTemp would reuse this slot in place. Delete it first so
+	; the new string is appended immediately below FPSbase.
+	push	hl
+	ld	a, ti.tempName
+	ld	(ti.OP1 + 1), a
+	ld.sis	((ti.OP1 + 2) & 0xFFFF), hl
+	call	ti.FindSym
+	call	nc, ti.DelVar
+	ld	hl, 0
+	call	ti.CreateTStrng
+
+	; FixTempCnt marks temporaries numbered >= cleanTmp reusable.
+	; Protect our string by setting the cutoff to the next number.
+	; Input and Prompt save and restore this cutoff around input.
+	ld.sis	hl, (ti.pTempCnt & 0xFFFF)
+	ld.sis	(ti.cleanTmp & 0xFFFF), hl
+
+	; The empty string's length word is immediately before FPSbase.
+	; Extend it in place over the FPS bytes, then append the operators.
+	; SaveParse guarantees both stacks are nonempty.
+	push	de
 	ld	hl, (ti.OPBase)
 	ld	de, (ti.OPS)
 	or	a, a
 	sbc	hl, de
-	inc	de
-	call	save_stack
+	push	hl
+	pop	bc
+	ex	de, hl
+	inc	hl
+	ld	de, (ti.FPS)
+	push	bc
+	ldir
 	dec	hl
 	ld	(ti.OPS), hl
-	ld	hl, (ti.FPS)
-	ld	de, (ti.FPSbase)
+	ld	hl, (ti.FPSbase)
+	ld	(ti.FPSbase), de
+	ld	(ti.FPS), de
+	ex	de, hl
 	or	a, a
 	sbc	hl, de
-	ld	(ti.FPS), de
-	call	save_stack
+	pop	bc
+	pop	de
+	ld	a, l
+	ld	(de), a
+	inc	de
+	ld	a, h
+	ld	(de), a
+	pop	de
+	push	bc			; OPS byte count
+	push	hl			; string size
+	push	de			; temporary number
 .L.saved:
 	ld	hl, 0
 .equ	push_stub.stub_error_handler, $-3
@@ -390,29 +463,6 @@ push_stub:
 	push	hl
 	jp	0
 .equ	push_stub.ret, $-3
-
-; Copy HL bytes from DE onto the CPU stack followed by their count.
-save_stack:
-	pop	ix
-	push	hl
-	pop	bc
-	or	a, a
-	sbc	hl, hl
-	sbc	hl, bc
-	add	hl, sp
-	jp	nc, ti.ErrMemory
-	push	de
-	ld	de, ti.stackBot + 512	; leave room for the parser and interrupts
-	or	a, a
-	sbc	hl, de
-	jp	c, ti.ErrMemory
-	add	hl, de
-	pop	de
-	ld	sp, hl
-	ex	de, hl
-	push	bc
-	ldir
-	jp	(ix)
 
 find_prgm:
 	call	ti.Mov9ToOP1
@@ -476,31 +526,52 @@ stub.error_handler:
 	call	nz, ti.DelMem
 	jr	.L.restored
 .equ	stub.skip_restore, $-1
-	; BASIC can allocate variables and move either stack base.
-	pop	hl
-	push	hl
-	call	ti.ErrNotEnoughMem
+	; Look up the string again because BASIC may have moved it.
+	pop	hl			; temporary number
+	ld.sis	((ti.OP1 + 2) & 0xFFFF), hl
+	ld	a, ti.tempName
+	ld	(ti.OP1 + 1), a
+	call	ti.FindSym
+	jp	c, ti.ErrMemory
+	; Check the length before using the saved byte counts.
 	pop	bc
-	ld	hl, 0
-	add	hl, sp
-	ld	de, (ti.FPSbase)
-	ldir
-	ld	sp, hl
-	ld	(ti.FPS), de
+	ld	a, (de)
+	cp	a, c
+	jp	nz, ti.ErrMemory
+	inc	de
+	ld	a, (de)
+	cp	a, b
+	jp	nz, ti.ErrMemory
+	dec	de
+
+	; Drop the string and all younger temporaries, restoring the
+	; previous stack bases at its VAT entry and length word.
+	ld	(ti.OPBase), hl
+	ld	(ti.FPSbase), de
+	push	bc
 	pop	hl
-	push	hl
-	call	ti.ErrNotEnoughMem
 	pop	bc
-	ld	hl, (ti.OPBase)
+	push	bc
 	or	a, a
 	sbc	hl, bc
-	ld	(ti.OPS), hl
+	push	hl
+	pop	bc			; FPS byte count
+	push	de
+	pop	hl
 	inc	hl
-	ex	de, hl
-	ld	hl, 0
-	add	hl, sp
+	inc	hl
 	ldir
-	ld	sp, hl
+	ld	(ti.FPS), de
+	pop	bc
+	add	hl, bc
+	dec	hl
+	ld	de, (ti.OPBase)
+	lddr
+	ld	(ti.OPS), de
+	pop	hl
+	ld.sis	(ti.pTempCnt & 0xFFFF), hl
+	pop	hl
+	ld.sis	(ti.cleanTmp & 0xFFFF), hl
 .L.restored:
 	call	ti.PopRealO1
 	call	ti.GetParse

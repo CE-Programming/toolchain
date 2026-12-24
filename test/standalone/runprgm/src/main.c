@@ -5,6 +5,9 @@
 #include <ti/screen.h>
 #include <ti/vars.h>
 
+extern void fillStacks(void);
+extern int checkStacks(void);
+
 static int launching;
 
 __attribute__((destructor))
@@ -29,9 +32,12 @@ static int after_stop(void *data, int retval)
         puts("Unexpected parser hook");
     } else if (!interactive) {
         interactive = 1;
+        fillStacks();
         os_DisableAPD();
         launching = 2;
         return os_RunPrgm("ASKSTOP", &interactive, sizeof interactive, after_stop);
+    } else if (!checkStacks()) {
+        puts("Parser state lost");
     } else {
         os_EnableAPD();
         puts("All tests passed");

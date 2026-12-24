@@ -511,7 +511,8 @@ typedef int (*os_runprgm_callback_t)(void *data, int retval);
  * as a normal end of execution (status zero). An existing parser hook
  * remains active and can override the default token handling. It must
  * be valid across context changes such as \c Input and \c Prompt.
- * The caller's parser stacks are saved on the CPU stack during execution.
+ * TI-OS temporary storage holds the caller's parser stacks while BASIC
+ * runs. The stack data and saved parser state must fit in one TI string.
  *
  * Pass any state needed by the callback in \p data. Only the bytes in the
  * supplied buffer are copied. Pointers into the original caller may be
