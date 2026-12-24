@@ -13,7 +13,6 @@
 	.set	ti.PopRealO1                , 0x0205DC
 	.set	ti.ErrNotEnoughMem          , 0x02072C
 	.set	ti.ErrMemory                , 0x020768
-	.set	ti.JError                   , 0x020790
 	.set	ti.PushErrorHandler         , 0x020798
 	.set	ti.PopErrorHandler          , 0x02079C
 	.set	ti.ParseInp                 , 0x020F00
@@ -36,9 +35,14 @@
 	.set	ti.onSP                     , 0xD007FA
 	.set	ti.errNo                    , 0xD008DF
 	.set	ti.appErr2                  , 0xD025B6
+	.set	ti.FPSbase                  , 0xD0258A
+	.set	ti.FPS                      , 0xD0258D
+	.set	ti.OPBase                   , 0xD02590
+	.set	ti.OPS                      , 0xD02593
 	.set	ti.parserHookPtr            , 0xD025F9
 	.set	ti.pixelShadow              , 0xD031F6
 	.set	ti.asm_prgm_size            , 0xD0118C
+	.set	ti.stackBot                 , 0xD1987E
 	.set	ti.userMem                  , 0xD1A881
 	.set	ti.cursorImage              , 0xE30800
 	.set	ti.kClear                   , 0x09
@@ -255,8 +259,12 @@ launch_asm_prgm:
 
 launch_basic_prgm:
 	call	delete_running_prgm
-	call	setup_temp_parser_hook
 	call	setup_prgm_state
+	; Input and Prompt can switch contexts inside ParseInp. Leave the
+	; existing hook in place. TI-OS 5.8.3+ rejects RAM hooks there.
+	xor	a, a
+	ld	(push_stub.skip_save), a
+	ld	(stub.skip_restore), a
 	call	push_stub
 	ld	hl, ___prgm_to_run
 	set	ti.allowProgTokens, (iy + ti.newDispF)
@@ -292,25 +300,6 @@ setup_prgm_state:
 .L.setCmdExec:
 	ld	(stub.flags.cmdFlags), a
 	jp	ti.DisableAPD
-
-setup_temp_parser_hook:
-	bit	ti.parserHookActive, (iy + ti.hookflags4)
-	jr	nz, .L.chain_hook
-.L.no_chain:
-	ld	hl, stub.chain
-	ld	(hl), 0xAF		; xor a, a
-	inc	hl
-	ld	(hl), 0xC9		; ret
-	ret
-.L.chain_hook:
-	ld	hl, (ti.parserHookPtr)
-	ld	a, (hl)
-	cp	a, 0x83
-	jr	nz, .L.no_chain		; ensure the hook is valid
-	ld	(stub.chain + 1), hl
-	xor	a, a
-	ld	(push_stub.skip_parser_hook_jr), a
-	ret
 
 delete_running_prgm:
 	ld	iy, ti.flags
@@ -348,14 +337,6 @@ push_stub:
 	add	hl, bc
 	ld	(push_stub.stub_error_handler), hl
 	pop	hl
-	jr	.L.skip_parser_hook
-.equ	push_stub.skip_parser_hook_jr, $-1
-	push	hl
-	ld	bc, stub.hook_parser - stub.normal
-	add	hl, bc
-	call	ti.SetParserHook
-	pop	hl
-.L.skip_parser_hook:
 	ex	de, hl
 	ld	hl, stub
 	ld	bc, stub.len
@@ -377,6 +358,26 @@ push_stub:
 	push	hl
 #endif
 	call	ti.SaveParse
+	jr	.L.saved
+.equ	push_stub.skip_save, $-1
+	; Stop unwinds to the outermost ParseInp. Give BASIC its own
+	; parser stacks so that Stop returns here, even from a subprogram.
+	; SaveParse above guarantees both byte counts are nonzero.
+	ld	hl, (ti.OPBase)
+	ld	de, (ti.OPS)
+	or	a, a
+	sbc	hl, de
+	inc	de
+	call	save_stack
+	dec	hl
+	ld	(ti.OPS), hl
+	ld	hl, (ti.FPS)
+	ld	de, (ti.FPSbase)
+	or	a, a
+	sbc	hl, de
+	ld	(ti.FPS), de
+	call	save_stack
+.L.saved:
 	ld	hl, 0
 .equ	push_stub.stub_error_handler, $-3
 	call	ti.PushErrorHandler
@@ -385,6 +386,29 @@ push_stub:
 	push	hl
 	jp	0
 .equ	push_stub.ret, $-3
+
+; Copy HL bytes from DE onto the CPU stack followed by their count.
+save_stack:
+	pop	ix
+	push	hl
+	pop	bc
+	or	a, a
+	sbc	hl, hl
+	sbc	hl, bc
+	add	hl, sp
+	jp	nc, ti.ErrMemory
+	push	de
+	ld	de, ti.stackBot + 512	; leave room for the parser and interrupts
+	or	a, a
+	sbc	hl, de
+	jp	c, ti.ErrMemory
+	add	hl, de
+	pop	de
+	ld	sp, hl
+	ex	de, hl
+	push	bc
+	ldir
+	jp	(ix)
 
 find_prgm:
 	call	ti.Mov9ToOP1
@@ -446,6 +470,34 @@ stub.error_handler:
 	ex	de, hl
 	ld	hl, ti.userMem
 	call	nz, ti.DelMem
+	jr	.L.restored
+.equ	stub.skip_restore, $-1
+	; BASIC can allocate variables and move either stack base.
+	pop	hl
+	push	hl
+	call	ti.ErrNotEnoughMem
+	pop	bc
+	ld	hl, 0
+	add	hl, sp
+	ld	de, (ti.FPSbase)
+	ldir
+	ld	sp, hl
+	ld	(ti.FPS), de
+	pop	hl
+	push	hl
+	call	ti.ErrNotEnoughMem
+	pop	bc
+	ld	hl, (ti.OPBase)
+	or	a, a
+	sbc	hl, bc
+	ld	(ti.OPS), hl
+	inc	hl
+	ex	de, hl
+	ld	hl, 0
+	add	hl, sp
+	ldir
+	ld	sp, hl
+.L.restored:
 	call	ti.PopRealO1
 	call	ti.GetParse
 	res	ti.apdAble, (iy + ti.apdFlags)
@@ -489,16 +541,6 @@ stub.error:
 	ld	sp, hl			; os should delete created program
 	ret
 #endif
-stub.hook_parser:
-	db	0x83			; hook signifier
-	cp	a, 2
-	jr	nz, stub.chain
-	ld	a, 0xD9 - 0xCE		; check if stop token
-	sub	a, b
-	jp	z, ti.JError
-	ld	a, 2
-stub.chain:
-	jp	0			; xor a, a \ ret if not chaining
 .L.found:
 #if HAS_APPLICATION
 	; Apply the change in app base to both Flash addresses. The CRT
