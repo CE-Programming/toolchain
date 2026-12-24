@@ -352,16 +352,7 @@ push_stub:
 	call	find_prgm
 	ld	(push_stub.stub_prgm_size), de
 #endif
-	ld	(push_stub.prev_sp), sp
-	ld	hl, -9
-	add	hl, sp
-	ld	sp, hl
-	ld	(push_stub.stub_prgm), hl
-	ex	de, hl
-	ld	hl, stub.prgm
-	ld	bc, 9
-	ldir
-	ld	hl, -(stub.len - 9)
+	ld	hl, -stub.len
 	add	hl, sp
 	ld	sp, hl
 	ld	(push_stub.stub_normal), hl
@@ -374,16 +365,16 @@ push_stub:
 	ld	hl, stub
 	ld	bc, stub.len
 	ldir
-	ld	hl, 0
-.equ	push_stub.prev_sp, $-3
-	push	hl
+	; LDIR leaves DE at the original SP. The caller name is
+	; already in the copy, at a fixed offset from its end.
+	push	de
 #if !HAS_APPLICATION
 	ld	hl, 0
 .equ	push_stub.data_size, $-3
 	push	hl
 #endif
-	ld	hl, 0
-.equ	push_stub.stub_prgm, $-3
+	ld	hl, stub.prgm - stub.end
+	add	hl, de
 	push	hl
 #if !HAS_APPLICATION
 	ld	hl, 0
@@ -477,9 +468,8 @@ find_prgm:
 	add	hl, de
 	inc	hl
 .L.prgm_in_ram:
-	call	ti.LoadDEInd_s
 	or	a, a
-	ret
+	jp	ti.LoadDEInd_s		; preserves carry
 
 stub:
 stub.normal:
@@ -591,7 +581,7 @@ stub.error_handler:
 	ld	de, app_name
 	call	ti.Mov8b
 	xor	a, a
-	ld	(app_name + 8), a
+	ld	(de), a			; Mov8b advanced DE to app_name + 8
 	pop	hl
 	call	ti.FindAppStart
 	jr	nc, .L.found
@@ -667,7 +657,8 @@ stub.error:
 #endif
 stub.prgm:
 	.zero	9
-.equ	stub.len, $-stub
+stub.end:
+.equ	stub.len, stub.end - stub
 
 ___prgm_to_run:
 	.zero	9
