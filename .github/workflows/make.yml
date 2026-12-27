@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runs-on: [ubuntu-22.04, macos-15-intel, macos-15, windows-latest]
+        runs-on: [ubuntu-22.04, ubuntu-22.04-arm, macos-15-intel, macos-15, windows-latest]
         include:
           - runs-on: macos-15-intel
             arch-suffix: "-intel"
@@ -47,6 +47,11 @@ jobs:
           - runs-on: ubuntu-22.04
             llvm-project: ez80-clang-link_ubuntu_nightly.zip
             binutils-gdb: binutils_ubuntu_nightly.tar.gz
+            install-output-ext: "tar.gz"
+          - runs-on: ubuntu-22.04-arm
+            arch-suffix: "-arm"
+            llvm-project: ez80-clang-link_ubuntu-arm_nightly.zip
+            binutils-gdb: binutils_ubuntu-arm_nightly.tar.gz
             install-output-ext: "tar.gz"
 
     runs-on: ${{matrix.runs-on}}
@@ -183,7 +188,7 @@ jobs:
       - name: "[Linux] Tar toolchain"
         if: runner.os == 'Linux'
         run: |
-          tar -C ${{env.CEDEV}}/.. -czvf CEdev-${{runner.os}}.${{matrix.install-output-ext}} CEdev
+          tar -C ${{env.CEDEV}}/.. -czvf CEdev-${{runner.os}}${{matrix.arch-suffix}}.${{matrix.install-output-ext}} CEdev
       - name: "[Windows] Zip toolchain"
         if: runner.os == 'Windows'
         run: |
@@ -195,19 +200,20 @@ jobs:
           name: CEdev-${{runner.os}}${{matrix.arch-suffix}}
           path: CEdev-${{runner.os}}${{matrix.arch-suffix}}.${{matrix.install-output-ext}}
 
+      # Publish the calculator libraries once for all hosts.
       - name: Create Libraries Zip
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && runner.arch == 'X64'
         run: cd ${{env.TOOLCHAIN_PATH}} && zip -r9 clibs_separately_in_zip.zip clibs/
 
       - name: Upload Libraries
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && runner.arch == 'X64'
         uses: actions/upload-artifact@v7
         with:
           name: clibs
           path: ${{env.AUTOTESTER_LIBS_GROUP}}
 
       - name: Upload Libraries Zip
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && runner.arch == 'X64'
         uses: actions/upload-artifact@v7
         with:
           name: clibs_separately_in_zip
@@ -219,9 +225,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runs-on: [ubuntu-latest, macos-15-intel, macos-15, windows-latest]
+        runs-on: [ubuntu-latest, ubuntu-22.04-arm, macos-15-intel, macos-15, windows-latest]
         compressed: [YES, NO]
         include:
+          - runs-on: ubuntu-22.04-arm
+            arch-suffix: "-arm"
           - runs-on: macos-15-intel
             arch-suffix: "-intel"
           - runs-on: macos-15
@@ -240,7 +248,7 @@ jobs:
           path: ${{github.workspace}}
       - name: Extract Artifact Contents
         if: runner.os == 'Linux'
-        run: tar -xvf CEdev-${{runner.os}}.tar.gz
+        run: tar -xvf CEdev-${{runner.os}}${{matrix.arch-suffix}}.tar.gz
       - name: Extract Artifact Contents
         if: runner.os == 'macOS'
         run: |
@@ -332,11 +340,11 @@ jobs:
         run: cmake -E rm -rf ${{env.SECRETS_PATH}}
 
       - name: "[Linux] Zip built examples"
-        if: runner.os == 'Linux' && matrix.compressed == 'YES'
+        if: runner.os == 'Linux' && runner.arch == 'X64' && matrix.compressed == 'YES'
         run: zip -r ${{env.CEDEV}}/built-examples.zip ${{env.CEDEV_EXAMPLES}}
 
       - name: "[Linux] Upload built examples"
-        if: runner.os == 'Linux' && matrix.compressed == 'YES'
+        if: runner.os == 'Linux' && runner.arch == 'X64' && matrix.compressed == 'YES'
         uses: actions/upload-artifact@v7
         with:
           name: built-examples
@@ -398,6 +406,11 @@ jobs:
         with:
           name: CEdev-Linux
           path: ${{github.workspace}}
+      - name: Download CEdev Linux-arm
+        uses: actions/download-artifact@v8
+        with:
+          name: CEdev-Linux-arm
+          path: ${{github.workspace}}
       - name: Download CEdev Windows
         uses: actions/download-artifact@v8
         with:
@@ -432,6 +445,7 @@ jobs:
       - name: Rename Artifacts
         run: |
           mv CEdev-Linux.tar.gz CEdev-Linux-nightly.tar.gz
+          mv CEdev-Linux-arm.tar.gz CEdev-Linux-arm-nightly.tar.gz
           mv CEdev-Windows.zip CEdev-Windows-nightly.zip
           mv CEdev-macOS-intel.dmg CEdev-macOS-intel-nightly.dmg
           mv CEdev-macOS-arm.dmg CEdev-macOS-arm-nightly.dmg
@@ -446,6 +460,7 @@ jobs:
           token: ${{secrets.GITHUB_TOKEN}}
           files: |
             CEdev-Linux-nightly.tar.gz
+            CEdev-Linux-arm-nightly.tar.gz
             CEdev-Windows-nightly.zip
             CEdev-macOS-intel-nightly.dmg
             CEdev-macOS-arm-nightly.dmg

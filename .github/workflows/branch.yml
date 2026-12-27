@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runs-on: [ubuntu-22.04, macos-15-intel, macos-15, windows-latest]
+        runs-on: [ubuntu-22.04, ubuntu-22.04-arm, macos-15-intel, macos-15, windows-latest]
         compressed: [YES, NO]
         include:
           - runs-on: macos-15-intel
@@ -44,6 +44,10 @@ jobs:
           - runs-on: ubuntu-22.04
             llvm-project: ez80-clang-link_ubuntu_nightly.zip
             binutils-gdb: binutils_ubuntu_nightly.tar.gz
+          - runs-on: ubuntu-22.04-arm
+            arch-suffix: "-arm"
+            llvm-project: ez80-clang-link_ubuntu-arm_nightly.zip
+            binutils-gdb: binutils_ubuntu-arm_nightly.tar.gz
     runs-on: ${{matrix.runs-on}}
     steps:
       - name: Prepare Build Environment

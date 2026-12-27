@@ -11,7 +11,8 @@ Download the latest stable toolchain release below:
 ..
 
   * Windows: `CEdev-Windows.zip <https://github.com/CE-Programming/toolchain/releases/latest/download/CEdev-Windows.zip>`__
-  * Linux:  `CEdev-Linux.tar.gz <https://github.com/CE-Programming/toolchain/releases/latest/download/CEdev-Linux.tar.gz>`__
+  * Linux *x86-64*: `CEdev-Linux.tar.gz <https://github.com/CE-Programming/toolchain/releases/latest/download/CEdev-Linux.tar.gz>`__
+  * Linux *ARM64*: `CEdev-Linux-arm.tar.gz <https://github.com/CE-Programming/toolchain/releases/latest/download/CEdev-Linux-arm.tar.gz>`__
   * macOS *arm*: `CEdev-macOS-arm.dmg <https://github.com/CE-Programming/toolchain/releases/latest/download/CEdev-macOS-arm.dmg>`__
   * macOS *intel*: `CEdev-macOS-intel.dmg <https://github.com/CE-Programming/toolchain/releases/latest/download/CEdev-macOS-intel.dmg>`__
 
