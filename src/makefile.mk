@@ -389,6 +389,7 @@ $(BINDIR)/$(TARGETOBJ): $(CRT0_OBJ) $(OBJDIR)/$(TARGETTMP) $(MAKEFILE_LIST) $(DE
 	$(Q)$(LD) \
 		-static \
 		--entry=__start \
+		--no-warn-execstack \
 		--no-warn-rwx-segments \
 		--gc-sections \
 		--omagic \
@@ -499,6 +500,7 @@ $(OBJDIR)/$(TARGETTMP): $(OBJECTS) $(LIB_PRINTF) $(LIB_CXX) $(LIB_CE) $(LIB_SOFT
 		-i \
 		-static \
 		--entry=__start \
+		--no-warn-execstack \
 		--build-id=none \
 		--gc-sections \
 		--omagic \
