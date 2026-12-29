@@ -1,4 +1,5 @@
 #include <stdbool.h>
+#include <string.h>
 #include <stdio.h>
 #include <ti/screen.h>
 #include <ti/getcsc.h>
@@ -93,10 +94,67 @@ int test_stdio_rename(void) {
     return 0;
 }
 
+static int check_typed_rename(uint8_t type, const char *old_name,
+                              const char *new_name, const void *value,
+                              size_t size, bool archived)
+{
+    void *vat, *data;
+    ti_DeleteVar(old_name, type);
+    ti_DeleteVar(new_name, type);
+    C(ti_SetVar(type, old_name, value) == 0);
+    if (archived) {
+        ti_var_t handle = ti_OpenVar(old_name, "r", type);
+        C(handle);
+        C(ti_SetArchiveStatus(true, handle));
+        C(ti_Close(handle));
+    }
+
+    C(ti_RenameVar(old_name, new_name, type) == 0);
+    C(!os_ChkFindSym(type, old_name, &vat, &data));
+    C(os_ChkFindSym(type, new_name, &vat, &data));
+    ti_var_t handle = ti_OpenVar(new_name, "r", type);
+    C(handle && !!ti_IsArchived(handle) == archived);
+    // Compare every byte, including size/dimensions and all list elements.
+    C(!memcmp((const char *)ti_GetDataPtr(handle) - 2, value, size));
+    C(ti_Close(handle));
+    C(ti_DeleteVar(new_name, type));
+    return 0;
+}
+
+static int test_typed_rename(void)
+{
+    real_t real = os_Int24ToReal(123);
+    cplx_t cplx = { real, os_Int24ToReal(-7) };
+    struct { uint16_t size; char data[5]; } str = { 5, { 'H','e','l','l','o' } };
+    struct { uint8_t cols, rows; real_t items[4]; } matrix =
+        { 2, 2, { real, os_Int24ToReal(-2), os_Int24ToReal(3), os_Int24ToReal(4) } };
+    struct { uint16_t dim; real_t items[3]; } list =
+        { 3, { real, os_Int24ToReal(-11), os_Int24ToReal(987) } };
+    struct { uint16_t dim; cplx_t items[2]; } cplx_list =
+        { 2, { cplx, { os_Int24ToReal(9), real } } };
+    int ret;
+    for (int archived = 0; archived < 2; ++archived) {
+        TEST(check_typed_rename(OS_TYPE_STR, OS_VAR_STR8, OS_VAR_STR9,
+                               &str, sizeof str, archived));
+        TEST(check_typed_rename(OS_TYPE_MATRIX, OS_VAR_MAT_I, OS_VAR_MAT_J,
+                               &matrix, sizeof matrix, archived));
+        TEST(check_typed_rename(OS_TYPE_REAL_LIST, "\x5D" "FOLD", "\x5D" "FNEW",
+                               &list, sizeof list, archived));
+        TEST(check_typed_rename(OS_TYPE_CPLX_LIST, "\x5D" "FCOLD", "\x5D" "FCNEW",
+                               &cplx_list, sizeof cplx_list, archived));
+        TEST(check_typed_rename(OS_TYPE_REAL, OS_VAR_P, OS_VAR_Q,
+                               &real, sizeof real, archived));
+        TEST(check_typed_rename(OS_TYPE_CPLX, OS_VAR_P, OS_VAR_Q,
+                               &cplx, sizeof cplx, archived));
+    }
+    return 0;
+}
+
 int run_tests(void) {
     int ret = 0;
 
     TEST(test_fileioc_rename());
+    TEST(test_typed_rename());
     TEST(test_stdio_rename());
 
     return ret;
