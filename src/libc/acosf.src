@@ -23,10 +23,10 @@
 _acos:
 _acosf:
 	pop	hl
-	pop	de
-	pop	bc
-	push	bc
+	pop	bc	; low 24 bits of x
+	pop	de	; high byte of x in E
 	push	de
+	push	bc
 	push	hl
 	ld	a,e
 	ld	hl,8388608
