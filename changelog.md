@@ -1,8 +1,43 @@
 # Change Log
 
-## [Unreleased](https://github.com/CE-Programming/toolchain/compare/v15.0...master)
+## [Unreleased](https://github.com/CE-Programming/toolchain/compare/v16.0...master)
 
+# [v16.0](https://github.com/CE-Programming/toolchain/releases/tag/v16.0) (2026-12-29)
+
+This version brings LLVM/Clang v22 and a CE port of LLVM's libc++ and libc++abi. C++ projects now default to GNU C++23 and can use standard containers, strings, algorithms and more out of the box. Both C and C++ programs benefit from a new round of eZ80 compiler optimizations.
+
+## New Features
+
+- Upgraded LLVM/Clang from 19.1.0 to 22.1.8.
+- Replaced the old C++ headers with libc++ and libc++abi from LLVM 23.1.6, including support for RTTI across translation units. Projects can still select their own standard with `-std=` in `CXXFLAGS`.
+- Added native Linux ARM64 builds of the toolchain.
+- Added opt-in register argument passing for eligible internal functions in LTO builds with `-mllvm -z80-internal-regargs-on-merged-ir=true` in `LTOFLAGS`.
 - Added Flash App callbacks to `os_RunPrgm` for projects built with `APPLICATION = YES`.
+- Added `fontlib_LoadFont` in FontLibC v3 to honor a font's line spacing by default. Pass `FONTLIB_IGNORE_LINE_SPACING` to keep the behavior of the deprecated `fontlib_SetFont`.
+
+## Fixes
+
+- Fixed eZ80 code generation for variable-sized stack frames, register and flag preservation, volatile byte updates, 24-bit byte swaps and 48-bit integer conversions.
+- Fixed floating-point comparisons involving NaNs and signed zero.
+- Fixed overflows in the standard allocator's `realloc`, stream handling in `<stdio.h>` and reuse of `va_list` in the boot ROM and nanoprintf formatting routines.
+- Fixed signed division with `PREFER_OS_CRT = YES`.
+- Made `assert()` usable in expressions and removed an incorrect `const` attribute from `difftime`.
+- Cleared the hardware timers' count-up settings on exit so TI-OS timer functions work correctly afterwards.
+- Fixed handling of TI-BASIC `Stop` and automatic power down (APD) in `os_RunPrgm`.
+- Fixed custom `LINKER_SCRIPT` handling for Flash Apps and kept `.bss` out of the Flash image.
+- Fixed a race in `convimg` that could cause a crash during parallel graphics conversion.
+
+## Improvements
+
+- Optimized eZ80 code generation for byte and word multiplication, division by constants, shifts, bit tests and comparisons against floating-point constants.
+- Improved stack layout for functions with large local arrays, keeping more local variables and register spills within reach of IX.
+- Enabled sharing of repeated instruction sequences at `-Oz` and improved recognition of `memcpy` and `memset` loops at `-Os` and `-Oz`.
+- Improved DWARF register numbering and stack unwinding in GDB.
+- Optimized GraphX text, triangle, circle and flood fill routines and the CRT's `__llmulu` routine.
+- Split more libc and CRT routines into separate sections so the linker can discard unused code.
+- Added byte relocations in `convbin`. For Flash App data copied by TI-OS at startup, `convbin` now warns above 4 KiB and rejects copies larger than 8 KiB.
+- Migrated the CE Libraries to GNU assembler and extended `cedev-obj` to package their exports and relocations, removing the fasmg build dependency.
+- Suppressed spurious executable stack warnings from the linker.
 
 # [v15.0](https://github.com/CE-Programming/toolchain/releases/tag/v15.0) (2026-05-01)
 
