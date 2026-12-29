@@ -439,19 +439,8 @@ ti_SetArchiveStatus:
 	ld	hl, (hl)
 	ld	a, (hl)
 	ld	(ti.OP1), a
-	ld	bc, -6
-	add	hl, bc
-	ld	b, (hl)
 	ld	de, ti.OP1 + 1
-	dec	hl
-ti_SetArchiveStatus.copy_name:
-	ld	a, (hl)
-	ld	(de), a
-	inc	de
-	dec	hl
-	djnz	ti_SetArchiveStatus.copy_name
-	xor	a, a
-	ld	(de), a
+	call	util_copy_name
 	pop	af
 	or	a, a
 	jr	z, ti_SetArchiveStatus.set_unarchived
@@ -1174,20 +1163,22 @@ ti_GetName:
 	ret	nz
 	call	util_get_vat_ptr
 	ld	hl, (hl)
-	; Z for length-prefixed names. Fixed names start at VAT-6 instead.
-	call	ti.Sym_Prog_non_t_Lst
-	ld	bc, -6
-	add	hl, bc			; preserves Z
-	ld	b, 3
-	jr	nz, ti_GetName.copy
-	ld	b, (hl)
-	dec	hl
-ti_GetName.copy:
+util_copy_name:
+; input:
+;  HL = valid VAT entry
+;  DE = destination buffer
+; output:
+;  A = 0
+;  DE = address of the appended zero byte
+; destroyed:
+;  BC, HL
+	call	util_vat_name
+util_copy_name.copy:
 	ld	a, (hl)
 	ld	(de), a
 	inc	de
 	dec	hl
-	djnz	ti_GetName.copy
+	djnz	util_copy_name.copy
 	xor	a, a
 	ld	(de), a			; terminate the string
 	ret
@@ -1439,7 +1430,7 @@ ti_ArchiveHasRoomVar:
 ; args:
 ;  sp + 3 : handle to variable
 ; return:
-;  true if there is room, false if not
+;  A = 1 if there is room without GC, 0 otherwise
 	pop	de
 	pop	bc
 	push	bc
@@ -1448,18 +1439,26 @@ ti_ArchiveHasRoomVar:
 	jr	nz, ti_ArchiveHasRoomVar.fail
 	call	util_get_vat_ptr
 	ld	hl, (hl)
-	ld	bc, -6
-	add	hl, bc
-	ld	c, (hl)			; get var name length
+	push	hl
 	call	util_get_data_ptr
 	ld	de, (hl)
+	pop	hl
 ti_ArchiveHasRoomVar.entry_sym:
-	ld	a, c
+; input:
+;  HL = valid VAT entry
+;  DE = variable data, past any archive record header
+; output:
+;  ZF = 0 if there is room without GC, 1 otherwise
+; destroyed:
+;  A, BC, DE, HL
+	call	util_archive_header_size
+	ld	a, (hl)
+	and	a, 0x3f
 	ex	de, hl
-	ld	hl, (hl)
-	ld	bc, 12
-	add	a, c
-	ld	c, a
+	push	bc
+	call	ti.DataSize		; DE = full byte count, including dimensions/size
+	pop	bc
+	ex	de, hl
 	add.s	hl, bc
 	jr	c, ti_ArchiveHasRoomVar.fail
 	ld	c, l
@@ -1506,16 +1505,54 @@ ti_SetGCBehavior.notdefault2:
 ;-------------------------------------------------------------------------------
 
 ;-------------------------------------------------------------------------------
+util_vat_name:
+; input:
+;  HL = valid VAT entry
+; output:
+;  HL = first name byte
+;  B = name field size
+;  A = archive record header size, including the three-byte prefix
+; destroyed:
+;  C, BCU
+	call	ti.Sym_Prog_non_t_Lst
+	ld	bc, -6
+	add	hl, bc			; preserves Z
+	ld	b, 3
+	ld	a, 12			; fixed name, no length byte
+	ret	nz
+	ld	b, (hl)
+	ld	a, b
+	add	a, 10			; includes the length byte
+	dec	hl
+	ret
+
+util_archive_header_size:
+; input:
+;  HL = valid VAT entry
+; output:
+;  BC = archive record header size
+;  HL = VAT entry (unchanged)
+; destroyed:
+;  A
+	push	hl
+	call	util_vat_name
+	pop	hl
+	ld	bc, 0
+	ld	c, a
+	ret
+
 util_skip_archive_header:
-; in:
-;  hl -> start of archived vat entry
-; out:
-;  hl -> actual variable data
+; input:
+;  HL = valid VAT entry
+;  DE = archive record
+; output:
+;  DE = variable data
+;  BC = archive record header size
+;  HL = VAT entry (unchanged)
+; destroyed:
+;  A
+	call	util_archive_header_size
 	ex	de, hl
-	ld	bc, 9
-	add	hl, bc
-	ld	c, (hl)
-	inc	hl
 	add	hl, bc
 	ex	de, hl
 util_no_op:
@@ -1710,7 +1747,11 @@ util_archive:				; properly handle garbage collects
 	call	ti.ChkFindSym
 	call	ti.ChkInRam
 	ret	nz
+	push	hl
+	push	de
 	call	ti.PushOP1
+	pop	de
+	pop	hl
 	call	ti_ArchiveHasRoomVar.entry_sym
 	jr	z, util_archive.handle_gc
 	call	ti.Arc_Unarc
