@@ -77,7 +77,9 @@ library FILEIOC, 8
 .equ vat_ptr0, 0xd0244e
 .equ vat_ptr1, 0xd0257b
 .equ vat_ptr2, 0xd0257e
-.equ vat_ptr3, 0xd02581
+; Pair slot 4 with data_ptr3. AdjSymPtrs relocates both this VAT pointer
+; and chkDelPtr3, but Arc_Unarc and StoOther overwrite chkDelPtr3.
+.equ vat_ptr3, 0xd01ff0
 .equ vat_ptr4, 0xd02584
 .equ data_ptr0, 0xd0067e
 .equ data_ptr1, 0xd00681
@@ -1637,10 +1639,10 @@ util_get_vat_ptr:
 	ld	l, 0x7e			; vat_ptr2 = $d0257e
 	dec	a
 	ret	z
-	ld	l, 0x81			; vat_ptr3 = $d02581
-	dec	a
-	ret	z
 	ld	l, 0x84			; vat_ptr4 = $d02584
+	dec	a
+	ret	nz
+	ld	hl, vat_ptr3
 	ret
 
 util_get_data_ptr:
