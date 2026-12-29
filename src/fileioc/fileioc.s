@@ -1174,9 +1174,13 @@ ti_GetName:
 	ret	nz
 	call	util_get_vat_ptr
 	ld	hl, (hl)
+	; Z for length-prefixed names. Fixed names start at VAT-6 instead.
+	call	ti.Sym_Prog_non_t_Lst
 	ld	bc, -6
-	add	hl, bc
-	ld	b, (hl)			; length of name
+	add	hl, bc			; preserves Z
+	ld	b, 3
+	jr	nz, ti_GetName.copy
+	ld	b, (hl)
 	dec	hl
 ti_GetName.copy:
 	ld	a, (hl)

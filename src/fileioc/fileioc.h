@@ -207,6 +207,9 @@ char *ti_Detect(void **vat_ptr, const char *detect_string);
  * @returns The variable name. This should be duplicated to another buffer
  *          as subsequent calls of this function change the name stored at the
  *          returned pointer's address.
+ * @note This scans the variable-length VAT region (programs, AppVars,
+ * groups and ordinary named lists). It does not enumerate fixed-width entries
+ * such as scalars, matrices, strings, equations or the special temporary lists.
  * @note If the return value is NULL, there are no more variables to find.
  */
 char *ti_DetectVar(void **vat_ptr, const char *detect_string, uint8_t var_type);
@@ -238,6 +241,9 @@ char *ti_DetectVar(void **vat_ptr, const char *detect_string, uint8_t var_type);
  * @returns The variable name. This should be duplicated to another buffer
  *          as subsequent calls of this function change the name stored at the
  *          returned pointer's address.
+ * @note This scans the variable-length VAT region (programs, AppVars,
+ * groups and ordinary named lists). It does not enumerate fixed-width entries
+ * such as scalars, matrices, strings, equations or the special temporary lists.
  * @note If the return value is NULL, there are no more variables to find.
  */
 char *ti_DetectAny(void **vat_ptr, const char *detect_string, uint8_t *var_type);
@@ -469,9 +475,18 @@ void *ti_GetDataPtr(uint8_t handle);
 void *ti_GetVATPtr(uint8_t handle);
 
 /**
- * Gets the AppVar/variable name of an already opened handle.
+ * Copies the VAT name of an open variable and appends a zero byte.
+ * The OS uses length-prefixed VAT names for programs, AppVars, groups and
+ * ordinary real/complex lists. Other entries have exactly three name bytes.
+ * Ans (0x72) uses the three-byte field even when its value is a list.
  *
- * @param[in] name Buffer to store name, must be at least 10 bytes in size.
+ * The three bytes are the token encoding, including zero padding. For example,
+ * A is {0x41, 0, 0}, matrix [A] is {0x5C, 0, 0}, matrix [J] is {0x5C, 9, 0},
+ * Str1 is {0xAA, 0, 0}, and Y1 is {0x5E, 0x10, 0}. This function copies the
+ * entire field and appends another zero. strlen() does not measure that field.
+ * The layout is selected by the OS Sym_Prog_non_t_Lst classifier.
+ *
+ * @param[out] name Buffer to store the name, must be at least 9 bytes in size.
  * @param[in] handle AppVar/variable handle.
  */
 void ti_GetName(char *name, uint8_t handle);
