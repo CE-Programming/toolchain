@@ -547,7 +547,7 @@ bool ti_ArchiveHasRoom(uint24_t num_bytes);
  * without needing to execute a Garbage Collect.
  *
  * @param[in] handle AppVar/variable handle.
- * @returns `true` if archiving the variable will trigger a Garbage Collect.
+ * @returns `true` if the variable can be archived without triggering a Garbage Collect.
  */
 bool ti_ArchiveHasRoomVar(uint8_t handle);
 
