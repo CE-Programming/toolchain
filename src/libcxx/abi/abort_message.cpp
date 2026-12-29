@@ -11,6 +11,12 @@
 #include <stdarg.h>
 #include "abort_message.h"
 
+#ifdef __TICE__
+#  include <ti/sprintf.h>
+#  undef NDEBUG
+#  include <debug.h>
+#endif
+
 #ifdef __BIONIC__
 #  include <syslog.h>
 extern "C" void android_set_abort_message(const char* msg);
@@ -23,10 +29,19 @@ extern "C" void android_set_abort_message(const char* msg);
 
 void __abort_message(const char* format, ...)
 {
+#if defined(__TICE__)
+    {
+        va_list list;
+        va_start(list, format);
+        boot_sprintf(dbgerr, "libc++abi: ");
+        boot_vsprintf(dbgerr, format, list);
+        boot_sprintf(dbgerr, "\n");
+        va_end(list);
+    }
+#elif !defined(NDEBUG) || !defined(LIBCXXABI_BAREMETAL)
     // Write message to stderr. We do this before formatting into a
     // variable-size buffer so that we still get some information if
     // formatting into the variable-sized buffer fails.
-#if !defined(NDEBUG) || !defined(LIBCXXABI_BAREMETAL)
     {
         fprintf(stderr, "libc++abi: ");
         va_list list;

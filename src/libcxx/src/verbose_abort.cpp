@@ -12,6 +12,12 @@
 #include <cstdio>
 #include <cstdlib>
 
+#ifdef __TICE__
+#  include <ti/sprintf.h>
+#  undef NDEBUG
+#  include <debug.h>
+#endif
+
 #ifdef __BIONIC__
 #  include <syslog.h>
 extern "C" void android_set_abort_message(const char* msg);
@@ -25,12 +31,17 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
 [[gnu::weak]] void __libcpp_verbose_abort(char const* format, ...) noexcept {
-  // Write message to stderr. We do this before formatting into a
-  // buffer so that we still get some information out if that fails.
+  // Report the error before aborting.
   {
     va_list list;
     va_start(list, format);
+#ifdef __TICE__
+    // libc++ diagnostics use only %s and %i. Avoid linking nanoprintf
+    // for operator new and keep the message visible after abort clears the LCD.
+    boot_vsprintf(dbgerr, format, list);
+#else
     std::vfprintf(stderr, format, list);
+#endif
     va_end(list);
   }
 
