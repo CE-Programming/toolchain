@@ -1270,13 +1270,11 @@ ti_Rename.locate_program:
 	call	ti.PopOP1
 	jr	ti_Rename.locate_program
 ti_Rename.in_archive:
+	call	util_skip_archive_header
 	ex	de, hl
-	ld	de, 9
-	add	hl, de			; skip vat stuff
-	ld	e, (hl)
-	add	hl, de
-	inc	hl			; size of name
-	call	ti.LoadDEInd_s
+	ld	a, (ti.OP1)
+	and	a, 0x3f
+	call	ti.DataSize		; copy the full data, including dimensions/size
 	pop	bc			; bc -> new name
 	push	hl
 	push	de
@@ -1289,15 +1287,12 @@ ti_Rename.in_archive:
 	pop	hl
 	push	hl
 	ld	a, (ti.OP1)
+	dec	hl
+	dec	hl			; CreateVar adds two header bytes
 	call	ti.CreateVar
-	inc	de
-	inc	de
 	pop	bc
 	pop	hl
-	call	ti.ChkBCIs0
-	jr	z, ti_Rename.is_zero
-	ldir
-ti_Rename.is_zero:
+	ldir				; DataSize is nonzero for valid variables
 	call	ti.PopOP1
 	call	0
 .equ ti_Rename.smc_archive, .-3
