@@ -1,0 +1,48 @@
+	.assume	adl=1
+
+	.section	.text
+	.global	_softfloat_mul64To128M
+	.type	_softfloat_mul64To128M, @function
+
+_softfloat_mul64To128M:
+	push	ix
+	ld	ix, 0
+	add	ix, sp
+	ld	iy, (ix + 24)
+	or	a, a
+	sbc	hl, hl
+	ld	(iy + 0), hl
+	ld	(iy + 3), hl
+	ld	(iy + 5), hl
+	ex	de, hl
+	lea	hl, ix + 6
+	push	hl
+	lea	ix, ix + 15
+	ld	a, 8
+.L.outer:
+	pop	hl
+	ld	c, (hl)
+	inc	hl
+	push	hl
+	ld	b, 8
+.L.inner:
+	ld	h, (ix + 0)
+	ld	l, c
+	mlt	hl
+	add	hl, de
+	ld	e, (iy + 0)
+	add	hl, de
+	ld	(iy + 0), l
+	ld	e, h
+	inc	ix
+	inc	iy
+	djnz	.L.inner
+	ld	(iy + 0), e
+	ld	e, d
+	lea	iy, iy - 7
+	lea	ix, ix - 8
+	dec	a
+	jr	nz, .L.outer
+	pop	hl
+	pop	ix
+	ret
