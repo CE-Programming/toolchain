@@ -398,12 +398,7 @@ ti_Open.not_found:
 	ld	iy, ti.flags
 	call	ti.CreateVar
 ti_Open.save_ptrs:
-	push	hl
-	call	util_get_vat_ptr
-	pop	bc
-	ld	(hl), bc
-	call	util_get_data_ptr
-	ld	(hl), de
+	call	util_save_ptrs
 	ld	bc, 0
 	ld	hl, (ix + 9)
 	ld	a, 0x61
@@ -435,27 +430,38 @@ ti_SetArchiveStatus:
 	jp	nz, util_ret_null
 	ld	a, e
 	push	af
-	call	util_get_vat_ptr
-	ld	hl, (hl)
-	ld	a, (hl)
-	ld	(ti.OP1), a
-	ld	de, ti.OP1 + 1
-	call	util_copy_name
+	ld	de, ti.OP1
+	call	util_copy_var_id
 	pop	af
 	or	a, a
 	jr	z, ti_SetArchiveStatus.set_unarchived
 ti_SetArchiveStatus.set_archived:
 	call	util_archive
-	jr	ti_SetArchiveStatus.relocate_var
+	jr	util_relocate_var
 ti_SetArchiveStatus.set_unarchived:
 	call	util_unarchive
-ti_SetArchiveStatus.relocate_var:
+util_relocate_var:
+; input:
+;  (curr_slot) = valid slot (1..5)
+;  OP1 = variable type and name
+; output:
+;  HL = address of the slot's data pointer, or -1 if not found
+; destroyed:
+;  A, BC, DE
 	call	ti.ChkFindSym
 	jp	c, util_ret_neg_one
 	call	ti.ChkInRam
-	; jr	z, .save_ptrs
 	call	nz, util_skip_archive_header
-ti_SetArchiveStatus.save_ptrs:
+util_save_ptrs:
+; input:
+;  (curr_slot) = valid slot (1..5)
+;  HL = VAT entry
+;  DE = variable data
+; output:
+;  HL = address of the slot's data pointer
+;  BC = VAT entry
+; destroyed:
+;  A
 	push	hl
 	call	util_get_vat_ptr
 	pop	bc
@@ -1128,6 +1134,13 @@ ti_GetVATPtr:
 	push	de
 	call	util_is_slot_open
 	jr	nz, ti_GetDataPtr.ret_null
+util_get_vat:
+; input:
+;  (curr_slot) = valid slot (1..5)
+; output:
+;  HL = VAT entry
+; destroyed:
+;  A
 	call	util_get_vat_ptr
 	ld	hl, (hl)
 	ret
@@ -1148,8 +1161,23 @@ ti_GetName:
 	push	hl
 	call	util_is_slot_open
 	ret	nz
-	call	util_get_vat_ptr
-	ld	hl, (hl)
+	call	util_get_vat
+	jr	util_copy_name
+
+util_copy_var_id:
+; copies the current slot's type and name, followed by a zero byte
+; input:
+;  (curr_slot) = valid slot (1..5)
+;  DE = destination buffer
+; output:
+;  A = 0
+;  DE = address of the appended zero byte
+; destroyed:
+;  BC, HL
+	call	util_get_vat
+	ld	a, (hl)
+	ld	(de), a
+	inc	de
 util_copy_name:
 ; input:
 ;  HL = valid VAT entry
@@ -1160,6 +1188,11 @@ util_copy_name:
 ; destroyed:
 ;  BC, HL
 	call	util_vat_name
+	ld	a, b
+	dec	a
+	cp	a, 8
+	jr	c, util_copy_name.copy
+	ld	b, 8			; bound even corrupt or zero name lengths
 util_copy_name.copy:
 	ld	a, (hl)
 	ld	(de), a
@@ -1424,8 +1457,7 @@ ti_ArchiveHasRoomVar:
 	push	de
 	call	util_is_slot_open
 	jr	nz, ti_ArchiveHasRoomVar.fail
-	call	util_get_vat_ptr
-	ld	hl, (hl)
+	call	util_get_vat
 	push	hl
 	call	util_get_data_ptr
 	ld	de, (hl)
@@ -1470,17 +1502,18 @@ ti_SetGCBehavior:
 	ex	(sp), hl
 	push	bc
 	push	de
+	ld	de, util_no_op
 	add	hl, de
 	or	a, a
 	sbc	hl, de
 	jr	nz, ti_SetGCBehavior.notdefault1
-	ld	hl, util_post_gc_default_handler
+	add	hl, de
 ti_SetGCBehavior.notdefault1:
 	ld	(util_post_gc_handler), hl
 	sbc	hl, hl
 	adc	hl, bc
 	jr	nz, ti_SetGCBehavior.notdefault2
-	ld	hl, util_pre_gc_default_handler
+	ex	de, hl
 ti_SetGCBehavior.notdefault2:
 	ld	(util_pre_gc_handler), hl
 	ret
@@ -1726,18 +1759,63 @@ util_archive:				; properly handle garbage collects
 	pop	de
 	pop	hl
 	call	ti_ArchiveHasRoomVar.entry_sym
-	jr	z, util_archive.handle_gc
-	call	ti.Arc_Unarc
-	jp	ti.PopOP1
+	jr	nz, util_archive.move
 util_archive.handle_gc:
+	; Both callbacks can change curr_slot by querying other handles.
+	ld	a, (curr_slot)
+	ld	b, a
+	ld	c, 0
+	push	bc			; zero marks the end, B holds the caller's slot
 	call	util_pre_gc_default_handler
 .equ util_pre_gc_handler, .-3
 	ld	iy, ti.flags
+
+	; GC rebuilds the VAT and moves archived data. Save each open slot
+	; number followed by an 11-byte OP1 image, leaving its offset intact.
+	ld	b, 5
+util_archive.save:
+	ld	c, b
+	push	bc
+	call	util_is_slot_open
+	pop	bc
+	jr	nz, util_archive.next
+	sbc	hl, hl			; Z from CP also implies no carry
+	push	hl
+	push	hl
+	push	hl
+	push	bc			; C = slot
+	add	hl, sp
+	inc	hl
+	ex	de, hl
+	push	bc
+	call	util_copy_var_id
+	pop	bc
+util_archive.next:
+	djnz	util_archive.save
+
 	call	ti.PopOP1
 	call	ti.PushOP1
 	call	ti.Arc_Unarc
+
+	; Resolve each saved variable before the callback can query its handle.
+util_archive.restore:
+	xor	a, a
+	sbc	hl, hl
+	add	hl, sp
+	or	a, (hl)
+	jr	z, util_archive.done
+	ld	(curr_slot), a
+	inc	hl
+	call	ti.Mov11ToOP1
+	ld	sp, hl			; Mov11ToOP1 advanced HL to the next record
+	call	util_relocate_var
+	jr	util_archive.restore
+util_archive.done:
 	call	util_post_gc_default_handler
 .equ util_post_gc_handler, .-3
+	pop	bc
+	ld	a, b
+	ld	(curr_slot), a
 	ld	iy, ti.flags
 	jp	ti.PopOP1
 
@@ -1746,6 +1824,7 @@ util_unarchive:
 	call	ti.PushOP1
 	call	ti.ChkFindSym
 	call	ti.ChkInRam
+util_archive.move:
 	call	nz, ti.Arc_Unarc
 	jp	ti.PopOP1
 
