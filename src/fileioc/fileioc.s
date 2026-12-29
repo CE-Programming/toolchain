@@ -527,22 +527,6 @@ util_ret_null:
 	sbc	hl, hl
 	ret
 
-util_get_data_offset:
-; output:
-;  HL = data_ptr + offset + 2
-;  BC = offset
-; destroyed:
-;  A
-	call	util_get_data_ptr
-	ld	hl, (hl)
-	push	hl
-	call	util_get_offset
-	pop	hl
-	add	hl, bc
-	inc	hl
-	inc	hl
-	ret
-
 ;-------------------------------------------------------------------------------
 ti_Read:
 ; reads a chunk of data from a slot handle
@@ -616,27 +600,27 @@ ti_GetC:
 	push	de
 	call	util_is_slot_open
 	jr	nz, ti_GetC.ret_neg_one
-	call	util_get_slot_size
-	push	bc
-	call	util_get_offset
-	pop	hl
-	scf
-	sbc	hl, bc			; size-offset
-	jr	c, ti_GetC.ret_neg_one
-	push	bc
-	call	util_get_data_ptr
-	ld	hl, (hl)
-	add	hl, bc
-	inc	hl
-	inc	hl			; bypass size bytes
-	pop	bc
-	inc	bc
-	ld	a, (hl)
-	call	util_set_offset
+	dec	hl			; util_is_slot_open returned offset_ptr + 2
+	dec	hl
+	ld	de, (hl)		; offset
+	push	hl			; save offset_ptr
+	call	util_get_slot_size	; preserves DE
+	ex	de, hl			; DE = data_ptr + 1
 	or	a, a
+	sbc	hl, bc			; offset - size
+	jr	nc, ti_GetC.pop_ret_neg_one
+	add	hl, bc			; offset
+	ex	de, hl			; HL = data_ptr + 1
+	inc	de			; offset + 1
+	add	hl, de			; (data_ptr + 1) + (offset + 1), clears carry
+	ld	a, (hl)
+	pop	hl			; restore offset_ptr
+	ld	(hl), de		; save new offset
 	sbc	hl, hl
 	ld	l, a
 	ret
+ti_GetC.pop_ret_neg_one:
+	pop	hl
 ti_GetC.ret_neg_one:
 	scf
 	sbc	hl, hl
@@ -664,39 +648,36 @@ ti_PutC:
 	call	util_is_in_ram
 	jr	c, ti_PutC.ret_neg_one
 	call	util_get_slot_size
+	ex	de, hl			; keep data_ptr + 1 across util_get_offset
 	push	bc
 	call	util_get_offset
 	pop	hl
 	or	a, a
 	sbc	hl, bc
+	ex	de, hl			; HL = data_ptr + 1, DE = size - offset
 	jr	c, ti_PutC.ret_neg_one
 	jr	nz, ti_PutC.no_increment
 ti_PutC.increment:
 	push	bc
+	ex	de, hl
 	inc	hl
 	ld	(resize_amount), hl
 	call	ti.EnoughMem
 	pop	bc
 	jr	c, ti_PutC.ret_neg_one
 	push	bc
-	ex	de, hl
 	call	util_insert_mem
 	pop	bc
 	or	a, a
 	jr	z, ti_PutC.ret_neg_one
+	; util_save_size returned the updated data_ptr + 1 in HL.
 ti_PutC.no_increment:
-	call	util_get_data_ptr
-	ld	hl, (hl)
+	inc	bc
 	add	hl, bc
-	inc	hl
-	inc	hl
 	ld	a, 0
 .equ char_in, .-1
 	ld	(hl), a
-	inc	bc
-	push	af
-	call	util_set_offset
-	pop	af
+	call	util_set_offset		; preserves A
 	or	a, a
 	sbc	hl, hl
 	ld	l, a
@@ -1112,12 +1093,22 @@ ti_GetDataPtr:
 	push	de
 	call	util_is_slot_open
 	jr	nz, ti_GetDataPtr.ret_null
-	call	util_get_slot_size
-	inc	hl
-	push	hl
-	call	util_get_offset
-	pop	hl
+util_get_data_offset:
+; input:
+;  (curr_slot) = open slot (1..5)
+; output:
+;  HL = data_ptr + offset + 2
+;  BC = offset
+;  DE = address of the slot's data pointer
+; destroyed:
+;  A
+	call	util_get_offset		; BC = current offset
+	call	util_get_data_ptr
+	ld	de, (hl)
+	ex	de, hl
 	add	hl, bc
+	inc	hl
+	inc	hl			; skip size bytes
 	ret
 ti_GetDataPtr.ret_null:
 	xor	a, a
@@ -1136,13 +1127,9 @@ ti_GetVATPtr:
 	push	bc
 	push	de
 	call	util_is_slot_open
-	jr	nz, ti_GetVATPtr.ret_null
+	jr	nz, ti_GetDataPtr.ret_null
 	call	util_get_vat_ptr
 	ld	hl, (hl)
-	ret
-ti_GetVATPtr.ret_null:
-	xor	a, a
-	sbc	hl, hl
 	ret
 
 ;-------------------------------------------------------------------------------
@@ -1573,15 +1560,8 @@ util_set_var_str:
 
 ;-------------------------------------------------------------------------------
 util_insert_mem:
-	call	util_get_data_ptr
-	push	hl
-	ld	hl, (hl)
-	push	hl
-	call	util_get_offset
-	pop	hl
-	add	hl, bc
-	inc	hl			; bypass size bytes
-	inc	hl
+	call	util_get_data_offset
+	push	de
 	ex	de, hl
 	ld	hl, (resize_amount)
 	push	hl
@@ -1607,15 +1587,8 @@ util_insert_mem.enough_mem:
 	add	hl, bc			; increase by 5
 	jr	util_save_size
 util_delete_mem:
-	call	util_get_data_ptr
-	push	hl
-	ld	hl, (hl)
-	push	hl
-	call	util_get_offset
-	pop	hl
-	add	hl, bc
-	inc	hl
-	inc	hl
+	call	util_get_data_offset
+	push	de
 	ld	de, (resize_amount)
 	call	ti.DelMem
 	pop	hl
