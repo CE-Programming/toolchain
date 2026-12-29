@@ -34,6 +34,7 @@ all: build/libc.a build/libc_os.a
 
 build/libc.a: $(OBJECTS)
 	$(Q)$(call MKDIR,build)
+	$(Q)$(call REMOVE,$@)
 	$(Q)$(EZAR) rcs $@ $^
 
 build/%.c.src: %.c
@@ -60,6 +61,7 @@ build/%.o: %.src
 
 build/libc_os.a: $(OBJECTS_CE)
 	$(Q)$(call MKDIR,build)
+	$(Q)$(call REMOVE,$@)
 	$(Q)$(EZAR) rcs $@ $^
 
 build/%.c.ce.src: %.c
