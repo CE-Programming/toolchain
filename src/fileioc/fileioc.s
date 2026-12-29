@@ -343,7 +343,7 @@ ti_Open.no_overwite:
 	cp	a, 0x72
 	jr	z, ti_Open.mode
 	cp	a, 0x61
-	jr	z, ti_Open.mode
+	jr	z, ti_Open.unarchive_var
 	cp	a, 0x77
 	jr	nz, ti_Open.ret_null_pop_ix
 ti_Open.mode:
@@ -356,12 +356,13 @@ ti_Open.unarchive_var:
 	jr	c, ti_Open.not_found
 	call	ti.ChkInRam
 	jr	z, ti_Open.save_ptrs
+	call	util_skip_archive_header
 	ex	de, hl
-	inc.s	de			; clear UDE
-	ld	e, (hl)
-	inc	hl
-	ld	d, (hl)
-	ex	de, hl
+	ld	a, (ti.OP1)
+	and	a, 0x3f
+	call	ti.DataSize		; include dimensions/size in the RAM requirement
+	ld	hl, 9			; util_unarchive saves OP1 before Arc_Unarc
+	add	hl, de
 	call	ti.EnoughMem
 	jr	c, ti_Open.ret_null_pop_ix
 	call	util_unarchive
