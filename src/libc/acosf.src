@@ -1,72 +1,129 @@
 	.assume	adl=1
-
 	.include	"errno.inc"
-
-.if	EDOM & 0xFF != EDOM
-	.print	"EDOM is assumed to be between 1 and 255"
-	.err
-.endif
-
 	.section	.text
-	.global	_acos
-	.type	_acos, @function
 	.global	_acosf
 	.type	_acosf, @function
+	.global	_acos
+	.type	_acos, @function
 
 .ifdef PREFER_OS_LIBC
-
 	.set	_acosf, 0x022100
 	.set	_acos, _acosf
-
 .else
-
 _acos:
 _acosf:
-	pop	hl
-	pop	bc	; low 24 bits of x
-	pop	de	; high byte of x in E
-	push	de
+; input:
+;  (SP + 3) = binary32 argument
+; output:
+;  E:HL = binary32 result
+;  IX = unchanged
+; destroyed:
+;  AF, BC, D, DEU, IY
+	ld	iy, 0
+	add	iy, sp
+	ld	hl, (iy + 3)
+	ld	e, (iy + 6)
+	ld	a, e
+	and	a, 127
+	cp	a, 63
+	jr	c, .center
+	jr	nz, .large
+	ld	a, (iy + 5)
+	or	a, h
+	or	a, l
+	jr	z, .center
+	; For 0.5 < |x| <= 1, 1 - |x| is (0x800000 - HL) * 2^-24.
+	; Work in integers to avoid cancellation in the OS float subtraction.
+	ld	bc, 0x800000
+	or	a, a
+	sbc	hl, bc
+	jr	z, .one
+	jr	nc, .domain
+	call	__ineg
+	push	hl
+	pop	bc
+	xor	a, a
+	call	__ltof
+	; Scale the normal integer conversion by 2^-25 by adjusting
+	; the exponent. The integer lies in [1, 0x7fffff].
 	push	bc
-	push	hl
-	ld	a,e
-	ld	hl,8388608
-	ld	e,63
-	push	bc
-	push	hl
-	call	__fcmp
-	pop	bc
 	pop	hl
-	jp	m, .L1
-	ld	e,a
-	ld	a,191
-	call	__fcmp
-	jp	p, .L2
-
-.L1:
-	ld	hl, EDOM
-	ld	(_errno),hl
-	ld	l,h
-	ld	e,h
-	ret
-
-.L2:
+	ld	bc, 0x800000
+	or	a, a
+	sbc	hl, bc
+	sbc	a, 12
+	ld	e, a
 	push	de
 	push	hl
-	call	_asin
+	call	_sqrtf
 	pop	bc
 	pop	bc
-	ld	bc,13176795
-	ld	a,63
+	push	de
+	push	hl
+	call	_asinf
+	pop	bc
+	pop	bc
+	; acos(x) = 2 * asin(sqrt((1 - x) / 2)) for positive x.
+	; The angle is positive and normal. Doubling adds one to its exponent.
+	ld	bc, 0x800000
+	add	hl, bc
+	ld	a, e
+	adc	a, 0
+	ld	e, a
+	jr	.sign
+.one:
+	; HL = 0 from the comparison with 1.0.
+	ld	e, l
+.sign:
+	ld	iy, 0
+	add	iy, sp
+	bit	7, (iy + 6)
+	ret	z
+	; acos(-x) = pi - acos(x).
+	ld	bc, 0x490fdb
+	ld	a, 64
+	jr	.subtract
+.center:
+	push	de
+	push	hl
+	call	_asinf
+	pop	bc
+	pop	bc
+	; For |x| <= 0.5, pi/2 - asin(x) has no severe cancellation.
+	ld	bc, 0xc90fdb
+	ld	a, 63
+.subtract:
 	call	__fsub
 	push	bc
 	pop	hl
-	ld	e,a
+	ld	e, a
+	ret
+.large:
+	cp	a, 127
+	jr	nz, .domain
+	ld	bc, 0x800000
+	or	a, a
+	sbc	hl, bc
+	jr	c, .domain
+	jr	z, .domain
+	add	hl, bc
+	; Preserve the NaN payload and sign, setting the quiet bit.
+	; This byte is in the temporary push, not in the caller's argument.
+	push	hl
+	set	6, (iy - 1)
+	pop	hl
+	ret
+.domain:
+	ld	hl, EDOM
+	ld	(_errno), hl
+	ld	hl, 0xc00000
+	ld	e, 127
 	ret
 
-	.extern	__frameset0
-	.extern	__fcmp
+	.extern	__ineg
+	.extern	__ltof
 	.extern	__fsub
-	.extern	_asin
+	.extern	_sqrtf
+	.extern	_asinf
 	.extern	_errno
-
 .endif
