@@ -7,6 +7,17 @@ usbdrvce_exports lib_export
 
 .equ DEBUG, 0
 
+.ifdef ISO_HOST_EXPERIMENT
+.ifndef ISO_NATIVE_REVIEW
+.equ ISO_NATIVE_REVIEW, 1
+.endif
+.endif
+
+; Experimental typed periodic-list traversal.
+.ifdef ISO_NATIVE_REVIEW
+.include "usbdrvce-isoc-walk.inc"
+.endif
+
 .macro msb_index symbol, value:vararg
 	.set \symbol, 0
 	.irp bit, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
@@ -111,6 +122,7 @@ endpoint.flags:         .space 1              ; endpoint flags
 .equ endpoint.flags.po2Mps,    1 << 1
 .equ endpoint.flags.refCnt,    1 << 2
 .equ endpoint.flags.freed,     1 << 3
+.equ endpoint.flags.hostIso,   1 << 4
 endpoint.interval:      .space 1              ; schedule po2 interval
 endpoint.offset:        .space 1              ; schedule offset shl 1 or 1
 endpoint.device:        .space 3              ; pointer to device
@@ -587,6 +599,10 @@ msb_index UsbEndpointStride_msb, (ti.usbInEp2-ti.usbInEp1)
 msb_index transfer_status_active_msb, transfer.status.active
 
 usb_Init:
+.ifdef ISO_HOST_EXPERIMENT
+	call _IsoDropForReset
+	ret nz
+.endif
 	call	ti.usb_DisableTimer
 	call	ti.os.GetSystemInfo
 .rept 4
@@ -778,6 +794,10 @@ usb_Init.loop:
 
 ;-------------------------------------------------------------------------------
 usb_Cleanup:
+.ifdef ISO_HOST_EXPERIMENT
+	call _IsoDropForReset
+	ret nz
+.endif
 .if DEBUG
 	ld	de, alloc32Align32
 	ld	a, 99
@@ -821,11 +841,24 @@ usb_Cleanup:
 usb_WaitForEvents.wait:
 	ret	nz
 usb_WaitForEvents:
+.ifdef ISO_HOST_EXPERIMENT
+	ld a,(_IsoInCallback)
+	or a,a
+	jp nz,_IsoDropForReset.busy
+	ld a,(_IsoCount)
+	or a,a
+	jp nz,_IsoWaitEvent
+.endif
 	ld	hl, usb_WaitForEvents.wait
 	push	hl
 
 ;-------------------------------------------------------------------------------
 usb_WaitForInterrupt:
+.ifdef ISO_HOST_EXPERIMENT
+	ld a,(_IsoInCallback)
+	or a,a
+	jp nz,_IsoDropForReset.busy
+.endif
 	ld	hl, ti.mpIntMask+1
 	di
 	set	ti.bIntUsb-8, (hl)
@@ -834,6 +867,11 @@ usb_WaitForInterrupt:
 
 ;-------------------------------------------------------------------------------
 usb_HandleEvents:
+.ifdef ISO_HOST_EXPERIMENT
+	ld a,(_IsoInCallback)
+	or a,a
+	jp nz,_IsoDropForReset.busy
+.endif
 ;	xor	a,a
 ;	ld	hl,ti.mpUsbSts+1
 ;	bit	ti.bUsbHcHalted-8,(hl)
@@ -870,7 +908,11 @@ usb_HandleEvents:
 	sbc	hl, hl
 	ld	a, (ti.mpIntStat+1)
 	and	a, ti.intUsb >> 8
-	ret	z
+.ifdef ISO_HOST_EXPERIMENT
+	jp z, _IsoPoll
+.else
+	ret z
+.endif
 	ld	hl, ti.mpUsbSts
 	ld	a, (hl)
 	ld	(_HandleHostInt.hack), a
@@ -1041,6 +1083,14 @@ usb_FindDevice.sibling:
 ;-------------------------------------------------------------------------------
 usb_ResetDevice:
 	call	_Error.check
+.ifdef ISO_HOST_EXPERIMENT
+	ld a,(_IsoCount)
+	or a,a
+	jp nz,_Error.FAILED
+	ld a,(_IsoInCallback)
+	or a,a
+	jp nz,_Error.FAILED
+.endif
 	ld	de, (ix+6)
 	ld	a, e
 	or	a, a
@@ -1255,6 +1305,14 @@ usb_ResetDevice.enable:
 ;-------------------------------------------------------------------------------
 usb_DisableDevice:
 	call	_Error.check
+.ifdef ISO_HOST_EXPERIMENT
+	ld a,(_IsoCount)
+	or a,a
+	jp nz,_Error.FAILED
+	ld a,(_IsoInCallback)
+	or a,a
+	jp nz,_Error.FAILED
+.endif
 	ld	de, (ix+6)
 	ld	a, e
 	or	a, a
@@ -1448,6 +1506,10 @@ usb_GetConfiguration.length:
 ;-------------------------------------------------------------------------------
 usb_SetConfiguration:
 	call	_Error.check
+.ifdef ISO_HOST_EXPERIMENT
+	call _IsoBeforeConfiguration
+	jp nz,usb_Transfer.return
+.endif
 	ld	de, (ix+12)
 	ld	iy, (ix+6)
 	push	ix
@@ -1546,6 +1608,10 @@ usb_GetInterface:
 ;-------------------------------------------------------------------------------
 usb_SetInterface:
 	call	_Error.check
+.ifdef ISO_HOST_EXPERIMENT
+	call _IsoBeforeInterface
+	jp nz,usb_Transfer.return
+.endif
 	ld	de, (ix+12)
 	ld	iy, (ix+6)
 	push	ix
@@ -2049,7 +2115,11 @@ usb_ScheduleTransfer.notControl:
 assert (~ISOCHRONOUS_TRANSFER-1)
 	dec	a
 	jr	nz, usb_ScheduleTransfer.queue
+.ifdef ISO_HOST_EXPERIMENT
+	jp _IsoSchedule
+.else
 	jp	_Error.NOT_SUPPORTED
+.endif
 usb_ScheduleTransfer.device:
 	jr	nc, usb_ScheduleTransfer.queue
 	ld	a, (iy + (endpoint.overlay.fifo - endpoint))
@@ -2807,8 +2877,13 @@ _ScheduleEndpoint.skip:
 	ld	iyh, b
 	ld	iyl, c
 	ld	bc, (iy-4)
+.ifdef ISO_NATIVE_REVIEW
+	iso_skip_link c, _ScheduleEndpoint.skip, _ScheduleEndpoint.skip.done
+_ScheduleEndpoint.skip.done:
+.else
 	bit	2, c
 	jr	nz, _ScheduleEndpoint.skip
+.endif
 	ld	e, endpoint.interval
 	.db	_ScheduleEndpoint.ld_hl
 _ScheduleEndpoint.find:
@@ -3013,6 +3088,13 @@ _CreateEndpoint.notPo2Mps:
 assert (~(CONTROL_TRANSFER | BULK_TRANSFER) & 1)
 	rrca
 	jr	nc, _CreateEndpoint.async
+.ifdef ISO_HOST_EXPERIMENT
+	; Mark the unlinked ISO endpoint even if descriptor validation later fails.
+	bit 1,(iy + (endpoint.transferInfo - endpoint))
+	jr nz,_CreateEndpoint.hostIntr
+	set_mask endpoint.flags.hostIso,(iy + (endpoint.flags - endpoint))
+_CreateEndpoint.hostIntr:
+.endif
 assert (endpointDescriptor.wMaxPacketSize+2 == endpointDescriptor.bInterval)
 	inc	hl
 	ld	b, (hl)
@@ -3028,7 +3110,12 @@ _CreateEndpoint.validInterval:
 	rrca
 assert (INTERRUPT_TRANSFER & 1)
 	jr	c, _CreateEndpoint.intr
+.ifdef ISO_HOST_EXPERIMENT
+	djnz _CreateEndpoint.invalidParam
+	jr _CreateEndpoint.isoc.validInterval
+.else
 	djnz	_CreateEndpoint.isoc.validInterval
+.endif
 _CreateEndpoint.invalidParam:
 	ld	hl, USB_ERROR_INVALID_PARAM
 	ret
@@ -3041,6 +3128,15 @@ _CreateEndpoint.isoc.validInterval:
 	jr	z, _CreateEndpoint.isoc.schedule
 	ld	e, 44
 _CreateEndpoint.isoc.schedule:
+.ifdef ISO_HOST_EXPERIMENT
+	; Host endpoint bookkeeping only; an iTD is published per request.
+	set_mask endpoint.flags.hostIso, (iy + (endpoint.flags - endpoint))
+	ld (iy + (endpoint.interval - endpoint)),1
+	ld a,(_IsoInterface)
+	ld (iy + (endpoint.offset - endpoint)),a
+	xor a,a
+	ret
+.endif
 ;	call	.schedule
 assert (USB_ERROR_INVALID_PARAM)
 	ld	hl, USB_ERROR_INVALID_PARAM-1
@@ -3152,6 +3248,10 @@ _CleanupEndpoint:
 	ld	ix, dummyHead
 	ld	ixh, a
 	push	de
+.ifdef ISO_HOST_EXPERIMENT
+	bit_mask endpoint.flags.hostIso, (ix + (endpoint.flags - endpoint))
+	jp nz, _IsoCleanupEndpoint
+.endif
 	ld	a, (ix + (endpoint.transferInfo - endpoint))
 	and	a, endpoint.transferInfo.type
 	ld	a, -1
@@ -3199,8 +3299,13 @@ _CleanupEndpoint.intr.skip:
 	ld	iyh, b
 	ld	iyl, c
 	ld	bc, (iy-4)
+.ifdef ISO_NATIVE_REVIEW
+	iso_skip_link c, _CleanupEndpoint.intr.skip, _CleanupEndpoint.intr.skip.done
+_CleanupEndpoint.intr.skip.done:
+.else
 	bit	2, c
 	jr	nz, _CleanupEndpoint.intr.skip
+.endif
 	.db	_CleanupEndpoint.ld_hl
 _CleanupEndpoint.intr.find:
 	ld	iyh, a
@@ -3325,6 +3430,11 @@ _ParseInterfaceDescriptors.enter:
 .equ _ParseInterfaceDescriptors.alt, .-1
 	jr	nz, _ParseInterfaceDescriptors.next
 	ld	c, (ix + interfaceDescriptor.bNumEndpoints)
+.ifdef ISO_HOST_EXPERIMENT
+	ld a,(ix + interfaceDescriptor.bInterfaceNumber)
+	ld (_IsoInterface),a
+	xor a,a
+.endif
 	djnz	_ParseInterfaceDescriptors.next
 	ret
 
@@ -4888,6 +4998,15 @@ _RootDeviceDisconnected.enter:
 _HandleCompletionInt:
 	ld	(hl), a
 usb_PollTransfers:
+.ifdef ISO_HOST_EXPERIMENT
+	ld a,(_IsoInCallback)
+	or a,a
+	jp nz,_IsoDropForReset.busy
+	call _IsoPollOrdinary
+	ret nz
+	jp _IsoPoll
+_IsoPollOrdinary:
+.endif
 	push	ix
 usb_PollTransfers.async.restart:
 	ld	ix, dummyHead
@@ -4917,8 +5036,15 @@ usb_PollTransfers.isoc:
 	ld	de, (ix-4)
 	ld	ixh, d
 	ld	ixl, e
+.ifdef ISO_NATIVE_REVIEW
+	iso_skip_link e, usb_PollTransfers.isoc.skip, usb_PollTransfers.intr
+usb_PollTransfers.isoc.skip:
+	ld	ixl, e
+	jr	usb_PollTransfers.isoc
+.else
 	bit	2, e
 	jr	nz, usb_PollTransfers.isoc
+.endif
 usb_PollTransfers.intr:
 	srl	e
 	jr	c, usb_PollTransfers.periodic.done
@@ -5324,3 +5450,12 @@ _DefaultStandardDescriptors.string83:
 	usb_string_descriptor "TI-83 Premium CE"
 _DefaultStandardDescriptors.string84:
 	usb_string_descriptor "TI-84 Plus CE"
+
+; Review-only primitives; no call sites until controller lifetime is validated.
+.ifdef ISO_NATIVE_REVIEW
+.include "usbdrvce-isoc.inc"
+.endif
+
+.ifdef ISO_HOST_EXPERIMENT
+.include "usbdrvce-host-isoc.inc"
+.endif
