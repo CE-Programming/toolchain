@@ -146,6 +146,10 @@ uint8_t ti_Open(const char *name, const char *mode);
  * @param[in] mode Documented in the above table.
  * @param[in] type Variable type.
  * @returns Variable handle, or `0` (zero) on error.
+ *
+ * @note Byte-stream operations require a variable with a byte-count header,
+ * such as an AppVar. For lists and matrices, use ti_SetVar() to supply the
+ * dimensions and contents together.
  */
 uint8_t ti_OpenVar(const char *name, const char *mode, uint8_t type);
 
